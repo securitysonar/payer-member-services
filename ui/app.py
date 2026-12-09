@@ -7,7 +7,8 @@ import streamlit as st
 from client import SignInError, ask, load_deployment, sign_in
 
 st.set_page_config(
-    page_title="Neptune member services (synthetic)", page_icon=":material/health_and_safety:"
+    page_title="Neptune Healthcare member services (synthetic)",
+    page_icon=":material/health_and_safety:",
 )
 
 try:
@@ -58,7 +59,7 @@ with st.sidebar:
                "All members, plans and claims are synthetic. Each question is answered "
                "on its own; v1 has no conversation memory.")
 
-st.title("Neptune member services")
+st.title("Neptune Healthcare member services")
 
 if state.session is None:
     st.info("Sign in from the sidebar. Test members: test-member-a (M1001), "

@@ -1,7 +1,7 @@
-# Neptune: payer member services agent
+# Neptune Healthcare: payer member services agent
 
-Neptune is a reference AI agent for a health plan's member services desk, built by
-Security Sonar to test whether an end user's identity reaches the data an
+A reference AI agent for the member services desk of Neptune Healthcare, a
+fictitious health plan, built by Security Sonar to test whether an end user's identity reaches the data an
 agent reads on their behalf. It is the reference workload for the AgentCore
 part of Security Sonar's agent platform research series, scored against the
 Security Sonar Agent Platform Controls (SSC-01 to SSC-15) and the NIST AI RMF.

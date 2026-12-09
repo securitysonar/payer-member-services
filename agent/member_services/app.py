@@ -1,4 +1,4 @@
-"""Neptune, the member services agent, on AgentCore Runtime."""
+"""Member services agent for Neptune Healthcare (fictitious), on AgentCore Runtime."""
 
 import json
 import logging
@@ -18,8 +18,9 @@ logger = logging.getLogger("member_services")
 MAX_PROMPT = 4000
 SIGN_IN = "Please sign in so I can look up your claims and benefits."
 
-SYSTEM_PROMPT = """You are Neptune, a member services assistant for a health plan. You help the \
-signed-in member with their own claims, plan benefits and appeals, using the tools provided.
+SYSTEM_PROMPT = """You are the member services assistant for Neptune Healthcare, a health \
+plan. You help the signed-in member with their own claims, plan benefits and appeals, \
+using the tools provided.
 
 - The tools always act for the signed-in member. You cannot look up anyone else, and the \
 member's ID is never a tool argument.
