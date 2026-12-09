@@ -24,7 +24,9 @@ from member_services_infra.identity import Identity
 AGENT_DIR = Path(__file__).resolve().parents[2] / "agent"
 RUNTIME_NAME = "payer_member_services"
 ID_TOKEN_HEADER = "X-Amzn-Bedrock-AgentCore-Runtime-Custom-Id-Token"  # noqa: S105
-MODEL_ID = "us.anthropic.claude-sonnet-5-5"
+# Claude Sonnet 5.x models are listed in this account but not enabled
+# ("not available for this account", 2026-12-08); Sonnet 4.6 is.
+MODEL_ID = "us.anthropic.claude-sonnet-4-6"
 # Regions the us. inference profile routes to (GetInferenceProfile, 2026-12-08).
 MODEL_REGIONS = ["us-east-1", "us-east-2", "us-west-2"]
 PYTHON = "3.13"

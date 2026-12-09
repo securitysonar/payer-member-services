@@ -275,4 +275,6 @@ def test_agent_role_has_no_gateway_access_and_one_model() -> None:
     assert {"bedrock-agentcore:GetWorkloadAccessTokenForUserId",
             "bedrock-agentcore:InvokeAgentRuntimeForUser"} <= denied
     assert len(model_resources) == 4
-    assert all("claude-sonnet-5-5" in json.dumps(r) for r in model_resources)
+    from member_services_infra.agent import MODEL_ID
+
+    assert all(MODEL_ID.split(".", 1)[1] in json.dumps(r) for r in model_resources)
