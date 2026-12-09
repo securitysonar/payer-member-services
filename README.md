@@ -37,6 +37,7 @@ All member, plan and claims data is synthetic.
 | `scripts/` | Deploy, destroy, live smoke tests (`smoke_m2.py`, `smoke_m3.py`), later the SSC-07 proof runner |
 | `tests/` | Unit tests |
 | `backend/seed/` | Synthetic members, plans and claims |
+| `ui/` | Streamlit UI for trying the deployed agent |
 | `docs/design/` | Design notes ([backend](docs/design/backend.md)) |
 
 ## Development
@@ -80,6 +81,20 @@ CDK falls back to Docker.
 
 Requires the AWS CLI, `uv`, Node.js (for `npx aws-cdk`), and an account
 bootstrapped with `cdk bootstrap`. Default region: `us-east-2`.
+
+## Try it in a browser
+
+```bash
+scripts/deploy.sh                                   # writes cdk-outputs.json
+uv run python scripts/create_test_members.py        # prints a password once
+uv run --extra ui streamlit run ui/app.py           # http://localhost:8501
+```
+
+The UI holds no AWS credentials. It signs members in with Cognito's public
+`InitiateAuth` API and calls the Runtime with the member's access token and ID
+token, as a production client would. The sidebar's identity test sends another
+member's ID token with your access token; the agent should answer as if you
+were signed out.
 
 ## Design references
 

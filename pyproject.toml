@@ -20,6 +20,9 @@ agent = [
     "pyjwt[crypto]==2.15.1",
     "strands-agents>=1.10",
 ]
+ui = [
+    "streamlit>=1.40",
+]
 cdk = [
     "aws-cdk-lib>=2.278.0",
     "constructs>=10",
@@ -34,7 +37,7 @@ packages = ["agent/member_services"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["agent", "backend/lambdas", "backend/interceptor", "infra", "tests"]
+pythonpath = ["agent", "backend/lambdas", "backend/interceptor", "infra", "tests", "ui"]
 
 [tool.ruff]
 line-length = 100

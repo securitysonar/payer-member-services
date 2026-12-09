@@ -14,3 +14,4 @@ htmlcov/
 cdk.out/
 cdk.out/
 cdk.context.json.bak
+cdk-outputs.json
