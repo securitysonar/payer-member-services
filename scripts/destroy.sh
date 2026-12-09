@@ -16,13 +16,16 @@ if aws cloudformation describe-stacks --stack-name "$STACK" --region "$REGION" >
   exit 1
 fi
 
-# Log groups created by services at runtime are not owned by the stack.
+# Log groups created by services at runtime are not owned by the stack, and a
+# Lambda invoked during delete (the seed custom resource) can recreate its
+# stack-named log group seconds after CloudFormation removed it. Wait, then look.
+sleep "${LEFTOVER_WAIT_SECONDS:-45}"
 # (while-read, not mapfile: macOS ships bash 3.2)
 leftovers=()
 while IFS= read -r lg; do
   leftovers+=("$lg")
 done < <(
-  for prefix in /aws/bedrock-agentcore/runtimes/payer_member_services /aws/lambda/PayerMemberServices- /aws/vendedlogs/bedrock-agentcore/payer-member-services; do
+  for prefix in "$STACK-" /aws/bedrock-agentcore/runtimes/payer_member_services /aws/lambda/PayerMemberServices- /aws/vendedlogs/bedrock-agentcore/payer-member-services; do
     aws logs describe-log-groups --region "$REGION" --log-group-name-prefix "$prefix" \
       --query 'logGroups[].logGroupName' --output text | tr '\t' '\n'
   done | sed '/^$/d;/^None$/d'

@@ -34,7 +34,7 @@ All member, plan and claims data is synthetic.
 | `backend/lambdas/` | Claims, benefits and appeals tools; each verifies the member's token |
 | `backend/interceptor/` | Gateway interceptor that forwards the member's ID token |
 | `infra/` | AWS CDK app: one stack for identity, data, backend, gateway, agent and audit |
-| `scripts/` | Deployment helpers and the SSC-07 proof runner |
+| `scripts/` | Deploy, destroy, live smoke test (`smoke_m2.py`), later the SSC-07 proof runner |
 | `tests/` | Unit tests |
 | `backend/seed/` | Synthetic members, plans and claims |
 | `docs/design/` | Design notes ([backend](docs/design/backend.md)) |
@@ -65,8 +65,9 @@ The data is synthetic, so the stack is built to be removed completely:
   fails if any resource in the synthesized template would be retained.
 - S3 buckets are created with `auto_delete_objects=True`.
 - No termination protection.
-- `destroy.sh` confirms the stack is gone and lists log groups that AWS
-  services create at runtime outside CloudFormation.
+- `destroy.sh` confirms the stack is gone, waits 45 seconds, then lists log
+  groups that AWS services create at runtime outside CloudFormation, or that
+  a Lambda invoked during delete recreated (seen on the first live destroy).
 
 Two things `cdk destroy` does not remove: container images and files that
 CDK publishes to the bootstrap bucket and repository (clean with `cdk gc`),
