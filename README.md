@@ -6,7 +6,7 @@ agent reads on their behalf. It is the reference workload for the AgentCore
 part of Security Sonar's agent platform research series, scored against the
 Security Sonar Agent Platform Controls (SSC-01 to SSC-15) and the NIST AI RMF.
 
-**Status:** M0, repository skeleton. No agent, backend or infrastructure yet.
+**Status:** M1, synthetic data and the backend (claims, benefits, appeals) with ownership checks. Not yet deployed. No gateway or agent yet.
 
 ## What it will do (v1)
 
@@ -35,7 +35,8 @@ All member, plan and claims data is synthetic.
 | `infra/` | AWS CDK app: one stack for identity, data, backend, gateway, agent and audit |
 | `scripts/` | Deployment helpers and the SSC-07 proof runner |
 | `tests/` | Unit tests |
-| `docs/design/` | Design notes |
+| `backend/seed/` | Synthetic members, plans and claims |
+| `docs/design/` | Design notes ([backend](docs/design/backend.md)) |
 
 ## Development
 

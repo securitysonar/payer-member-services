@@ -1,0 +1,5 @@
+[
+  {"memberId": "M1001", "planId": "PLN-GOLD-PPO", "name": "Test Member A", "dateOfBirth": "1980-01-01"},
+  {"memberId": "M1002", "planId": "PLN-GOLD-PPO", "name": "Test Member B", "dateOfBirth": "1985-06-15"},
+  {"memberId": "M1003", "planId": "PLN-BRONZE-HMO", "name": "Test Member C", "dateOfBirth": "1992-11-30"}
+]

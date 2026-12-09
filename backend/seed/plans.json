@@ -1,0 +1,20 @@
+[
+  {
+    "planId": "PLN-GOLD-PPO",
+    "name": "Synthetic Gold PPO",
+    "network": "PPO",
+    "deductible": {"individual": 1000, "family": 2000},
+    "outOfPocketMax": {"individual": 4000, "family": 8000},
+    "copays": {"primaryCare": 20, "specialist": 40, "urgentCare": 50, "emergencyRoom": 250},
+    "coinsurancePercent": 20
+  },
+  {
+    "planId": "PLN-BRONZE-HMO",
+    "name": "Synthetic Bronze HMO",
+    "network": "HMO",
+    "deductible": {"individual": 6000, "family": 12000},
+    "outOfPocketMax": {"individual": 9000, "family": 18000},
+    "copays": {"primaryCare": 50, "specialist": 100, "urgentCare": 100, "emergencyRoom": 500},
+    "coinsurancePercent": 40
+  }
+]

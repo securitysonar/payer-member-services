@@ -1,0 +1,8 @@
+[
+  {"memberId": "M1001", "claimId": "CLM-0001", "serviceDate": "2026-09-14", "provider": "Example Family Practice", "serviceType": "office visit", "status": "PAID", "billed": 180, "allowed": 120, "paid": 100, "memberOwes": 20},
+  {"memberId": "M1001", "claimId": "CLM-0002", "serviceDate": "2026-10-02", "provider": "Example Imaging Center", "serviceType": "MRI", "status": "DENIED", "billed": 2400, "allowed": 0, "paid": 0, "memberOwes": 2400, "denialReason": "prior authorization not on file"},
+  {"memberId": "M1001", "claimId": "CLM-0003", "serviceDate": "2026-11-20", "provider": "Example Urgent Care", "serviceType": "urgent care visit", "status": "PENDING", "billed": 310, "allowed": null, "paid": null, "memberOwes": null},
+  {"memberId": "M1002", "claimId": "CLM-0101", "serviceDate": "2026-08-30", "provider": "Example Orthopedics", "serviceType": "specialist visit", "status": "PAID", "billed": 450, "allowed": 300, "paid": 260, "memberOwes": 40},
+  {"memberId": "M1002", "claimId": "CLM-0102", "serviceDate": "2026-10-19", "provider": "Example Physical Therapy", "serviceType": "physical therapy", "status": "DENIED", "billed": 900, "allowed": 0, "paid": 0, "memberOwes": 900, "denialReason": "visit limit reached"},
+  {"memberId": "M1003", "claimId": "CLM-0201", "serviceDate": "2026-07-11", "provider": "Example Community Clinic", "serviceType": "office visit", "status": "PAID", "billed": 160, "allowed": 110, "paid": 60, "memberOwes": 50}
+]

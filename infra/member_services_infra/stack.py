@@ -10,6 +10,8 @@ interceptor, Cedar policy engine), agent (AgentCore Runtime) and audit
 from aws_cdk import Aspects, Stack, Tags
 from constructs import Construct
 
+from member_services_infra.backend import Backend
+from member_services_infra.data import Data
 from member_services_infra.destroyable import DestroyEverything
 
 
@@ -19,3 +21,6 @@ class MemberServicesStack(Stack):
         Tags.of(self).add("project", "payer-member-services")
         Tags.of(self).add("data", "synthetic")
         Aspects.of(self).add(DestroyEverything())
+
+        self.data = Data(self, "Data")
+        self.backend = Backend(self, "Backend", self.data)
