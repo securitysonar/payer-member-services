@@ -61,8 +61,16 @@ def make_token(member="M1001", *, key=POOL_KEY, kid=POOL_KID, alg="RS256", drop=
     return jwt.encode(body, key, algorithm=alg, headers={"kid": kid})
 
 
+def make_access_token(member="M1001", **claims):
+    """A Cognito-style access token: client_id instead of aud, no custom claims."""
+    claims = {"token_use": "access", "client_id": os.environ["MEMBER_TOKEN_AUDIENCE"], **claims}
+    return make_token(member, drop=("aud", "custom:member_id"), **claims)
+
+
 @pytest.fixture(autouse=True)
 def fake_jwks(monkeypatch):
     import member_token
+    from member_services import identity
 
     monkeypatch.setattr(member_token, "jwks_client", lambda: FakeJwksClient())
+    monkeypatch.setattr(identity, "jwks_client", lambda: FakeJwksClient())

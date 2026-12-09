@@ -10,6 +10,7 @@ interceptor, Cedar policy engine), agent (AgentCore Runtime) and audit
 from aws_cdk import Aspects, CfnOutput, Stack, Tags
 from constructs import Construct
 
+from member_services_infra.agent import MemberAgent
 from member_services_infra.backend import Backend
 from member_services_infra.data import Data
 from member_services_infra.destroyable import DestroyEverything
@@ -31,6 +32,11 @@ class MemberServicesStack(Stack):
             self, "Gateway", identity=self.identity, functions=self.backend.functions
         )
 
+        self.agent = MemberAgent(
+            self, "Agent", identity=self.identity, gateway_url=self.gateway.url
+        )
+
+        CfnOutput(self, "RuntimeArn", value=self.agent.arn)
         CfnOutput(self, "GatewayUrl", value=self.gateway.url)
         CfnOutput(self, "UserPoolId", value=self.identity.user_pool.user_pool_id)
         CfnOutput(self, "AppClientId", value=self.identity.client.user_pool_client_id)

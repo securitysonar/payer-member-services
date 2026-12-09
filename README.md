@@ -6,7 +6,7 @@ agent reads on their behalf. It is the reference workload for the AgentCore
 part of Security Sonar's agent platform research series, scored against the
 Security Sonar Agent Platform Controls (SSC-01 to SSC-15) and the NIST AI RMF.
 
-**Status:** M2, Cognito, the AgentCore Gateway (JWT authorizer, interceptor, Cedar policy engine in ENFORCE) and a backend that verifies the member's ID token itself. Not yet deployed. No agent yet.
+**Status:** M3: the agent on AgentCore Runtime (direct code deployment), Cognito, the AgentCore Gateway (JWT authorizer, interceptor, Cedar policy engine in ENFORCE) and a backend that verifies the member's ID token itself. M2 was verified live on 2026-12-08.
 
 ## What it will do (v1)
 
@@ -30,11 +30,11 @@ All member, plan and claims data is synthetic.
 
 | Path | Contents |
 |---|---|
-| `agent/` | The agent (AgentCore Runtime) |
+| `agent/` | The agent (Strands on AgentCore Runtime): token checks, tool guard, Gateway client |
 | `backend/lambdas/` | Claims, benefits and appeals tools; each verifies the member's token |
 | `backend/interceptor/` | Gateway interceptor that forwards the member's ID token |
 | `infra/` | AWS CDK app: one stack for identity, data, backend, gateway, agent and audit |
-| `scripts/` | Deploy, destroy, live smoke test (`smoke_m2.py`), later the SSC-07 proof runner |
+| `scripts/` | Deploy, destroy, live smoke tests (`smoke_m2.py`, `smoke_m3.py`), later the SSC-07 proof runner |
 | `tests/` | Unit tests |
 | `backend/seed/` | Synthetic members, plans and claims |
 | `docs/design/` | Design notes ([backend](docs/design/backend.md)) |
@@ -42,7 +42,7 @@ All member, plan and claims data is synthetic.
 ## Development
 
 ```bash
-uv sync --extra dev --extra cdk
+uv sync --all-extras
 uv run pytest
 uv run ruff check .
 ```

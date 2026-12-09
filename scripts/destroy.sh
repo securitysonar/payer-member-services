@@ -8,7 +8,7 @@ CDK="npx -y aws-cdk@${CDK_CLI_VERSION:-2}"
 STACK=PayerMemberServices
 REGION="${CDK_DEFAULT_REGION:-${AWS_REGION:-us-east-2}}"
 
-uv sync --extra cdk -q
+uv sync --all-extras -q
 $CDK destroy "$STACK" --force
 
 if aws cloudformation describe-stacks --stack-name "$STACK" --region "$REGION" >/dev/null 2>&1; then

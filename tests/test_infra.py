@@ -230,3 +230,49 @@ class _EmptyTable:
 
     def query(self, KeyConditionExpression):
         return {"Items": []}
+
+
+# --- M3: agent runtime ----------------------------------------------------
+
+
+def test_runtime_takes_access_tokens_and_passes_the_id_token_header() -> None:
+    t = _full()
+    rt = _one(t, "AWS::BedrockAgentCore::Runtime")
+    client = next(iter(_resources(t, "AWS::Cognito::UserPoolClient")))
+    jwt_cfg = rt["AuthorizerConfiguration"]["CustomJWTAuthorizer"]
+    assert jwt_cfg["AllowedClients"] == [{"Ref": client}]
+    assert rt["RequestHeaderConfiguration"]["RequestHeaderAllowlist"] == [
+        "Authorization",
+        "X-Amzn-Bedrock-AgentCore-Runtime-Custom-Id-Token",
+    ]
+    code = rt["AgentRuntimeArtifact"]["CodeConfiguration"]
+    assert code["Runtime"] == "PYTHON_3_13" and code["EntryPoint"] == ["main.py"]
+    env = rt["EnvironmentVariables"]
+    assert {"MEMBER_TOKEN_ISSUER", "MEMBER_TOKEN_AUDIENCE", "GATEWAY_URL", "MODEL_ID"} <= set(env)
+
+
+def _role_statements(t: dict, role_id: str) -> list[dict]:
+    out = []
+    for pol in _resources(t, "AWS::IAM::Policy").values():
+        if {"Ref": role_id} in pol["Properties"]["Roles"]:
+            out += pol["Properties"]["PolicyDocument"]["Statement"]
+    return out
+
+
+def test_agent_role_has_no_gateway_access_and_one_model() -> None:
+    t = _full()
+    rt = _one(t, "AWS::BedrockAgentCore::Runtime")
+    role_id = rt["RoleArn"]["Fn::GetAtt"][0]
+    allowed, denied = set(), set()
+    model_resources = []
+    for st in _role_statements(t, role_id):
+        actions = st["Action"] if isinstance(st["Action"], list) else [st["Action"]]
+        (allowed if st["Effect"] == "Allow" else denied).update(actions)
+        if "bedrock:InvokeModel" in actions:
+            model_resources = st["Resource"]
+    assert not {a for a in allowed if "Gateway" in a or a.endswith(":*") or a == "*"}
+    assert "bedrock-agentcore:InvokeGateway" not in allowed
+    assert {"bedrock-agentcore:GetWorkloadAccessTokenForUserId",
+            "bedrock-agentcore:InvokeAgentRuntimeForUser"} <= denied
+    assert len(model_resources) == 4
+    assert all("claude-sonnet-5-5" in json.dumps(r) for r in model_resources)

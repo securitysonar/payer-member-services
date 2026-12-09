@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CDK="npx -y aws-cdk@${CDK_CLI_VERSION:-2}"
-uv sync --extra cdk -q
+uv sync --all-extras -q
 $CDK synth --strict -q
 $CDK diff PayerMemberServices
 $CDK deploy PayerMemberServices --require-approval broadening "$@"

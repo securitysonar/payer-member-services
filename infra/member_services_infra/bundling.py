@@ -18,8 +18,24 @@ PYTHON = "3.12"
 
 @jsii.implements(ILocalBundling)
 class UvBundling:
-    def __init__(self, source: Path) -> None:
+    """Install requirements.txt for Linux arm64 with uv, then copy the code.
+
+    ``include`` names files or packages under ``source`` to copy; by default
+    every top-level ``*.py`` file.
+    """
+
+    def __init__(
+        self,
+        source: Path,
+        *,
+        python: str = PYTHON,
+        platform: str = PLATFORM,
+        include: list[str] | None = None,
+    ) -> None:
         self.source = source
+        self.python = python
+        self.platform = platform
+        self.include = include
 
     def try_bundle(self, output_dir: str, *args, **kwargs) -> bool:
         uv = shutil.which("uv")
@@ -27,12 +43,18 @@ class UvBundling:
             return False
         subprocess.run(  # noqa: S603
             [uv, "pip", "install", "--quiet", "--target", output_dir,
-             "--python-platform", PLATFORM, "--python-version", PYTHON,
+             "--python-platform", self.platform, "--python-version", self.python,
              "--only-binary", ":all:", "-r", str(self.source / "requirements.txt")],
             check=True,
         )
-        for file in self.source.glob("*.py"):
-            shutil.copy2(file, output_dir)
+        out = Path(output_dir)
+        names = self.include or [p.name for p in self.source.glob("*.py")]
+        for name in names:
+            src = self.source / name
+            if src.is_dir():
+                shutil.copytree(src, out / name, ignore=shutil.ignore_patterns("__pycache__"))
+            else:
+                shutil.copy2(src, out / name)
         return True
 
 
