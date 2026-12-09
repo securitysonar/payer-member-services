@@ -1,31 +1,30 @@
-"""Caller identity for calls from the AgentCore Gateway (SSC-07).
+"""Who is calling, for calls from the AgentCore Gateway (SSC-07).
 
-An AgentCore Gateway Lambda target receives request metadata in
-``context.client_context.custom``: the tool name, the Gateway request ID and
-any headers the target allowlists. The Gateway's request interceptor sets
-``x-member-id`` from the member's verified ID token, overwriting any value the
-caller sent, and the target allowlists only that header.
+The member comes only from the ID token in ``x-member-token``, which each
+function verifies itself (``member_token.verify``). The Gateway's interceptor
+puts the token there, overwriting any value the caller sent, and each target
+allowlists only that header.
 
-These functions serve the Gateway only. An invocation without Gateway metadata
-is refused. Note that a caller with ``lambda:InvokeFunction`` can supply its own
-client context, so this check is not a security boundary on its own: who may
-invoke the functions is limited in IAM, and M2 revisits how the backend
-authenticates the member.
+Gateway metadata in ``context.client_context.custom`` (tool name, request ID)
+is used for routing and the audit line only. A caller with
+``lambda:InvokeFunction`` can forge it, so it grants nothing: a forged call
+still needs a token Cognito signed for the member, and it has no matching
+CloudTrail ``InvokeGateway`` event, which the SSC-07 join reports.
 
-Every call logs one JSON line whose ``requestId`` is the Gateway request ID,
-so each read can be joined to the CloudTrail ``InvokeGateway`` event that
-records the verified user.
+Every call logs one JSON line with the Gateway request ID and the token's
+``sub`` and ``jti``. CloudTrail records the same ``jti`` for the
+``InvokeGateway`` call, so each read can be joined to the verified user.
 """
 
 import json
 from decimal import Decimal
 from typing import Any
 
-CALLER_HEADER = "x-member-id"
+from member_token import MEMBER_CLAIM, TOKEN_HEADER, InvalidMemberToken, verify
 
 
 def gateway_call(context: Any) -> dict | None:
-    """Return {caller, request_id, tool} for a Gateway invocation, else None."""
+    """Return {token, request_id, tool} for a Gateway invocation, else None."""
     client_context = getattr(context, "client_context", None)
     custom = getattr(client_context, "custom", None) if client_context else None
     if not isinstance(custom, dict) or "bedrockAgentCoreToolName" not in custom:
@@ -38,13 +37,14 @@ def gateway_call(context: Any) -> dict | None:
             headers = {}
     if not isinstance(headers, dict):
         headers = {}
-    caller = next(
-        (v for k, v in headers.items() if isinstance(k, str) and k.lower() == CALLER_HEADER),
+    token = next(
+        (v for k, v in headers.items() if isinstance(k, str) and k.lower() == TOKEN_HEADER),
         "",
     )
     tool = custom.get("bedrockAgentCoreToolName")
     return {
-        "caller": caller.strip() if isinstance(caller, str) else "",
+        "token": token if isinstance(token, str) else "",
+        "caller": None,
         "request_id": custom.get("bedrockAgentCoreAwsRequestId"),
         # Gateway tool names are "<target>___<tool>"; keep the tool part.
         "tool": tool.split("___")[-1] if isinstance(tool, str) else None,
@@ -57,7 +57,9 @@ def audit(gw: dict, **fields: Any) -> None:
         "audit": "ssc-07",
         "requestId": gw["request_id"],
         "tool": gw["tool"],
-        "caller": gw["caller"] or None,
+        "caller": gw["caller"],
+        "sub": gw.get("sub"),
+        "jti": gw.get("jti"),
         **fields,
     }
     print(json.dumps(line, default=str))
@@ -100,7 +102,11 @@ def resolve(event: Any, context: Any) -> tuple[dict | None, dict | None]:
     gw = gateway_call(context)
     if gw is None:
         return None, refuse_non_gateway(context)
-    if not gw["caller"]:
-        audit(gw, decision="no_caller")
+    token = gw.pop("token")
+    try:
+        claims = verify(token)
+    except InvalidMemberToken as exc:
+        audit(gw, decision="bad_token", reason=str(exc))
         return None, result({"error": "Not authenticated"}, 401)
+    gw.update(caller=claims[MEMBER_CLAIM].strip(), sub=claims["sub"], jti=claims.get("jti"))
     return gw, None

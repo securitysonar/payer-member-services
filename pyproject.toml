@@ -10,6 +10,7 @@ dependencies = []
 [project.optional-dependencies]
 dev = [
     "boto3>=1.38",
+    "pyjwt[crypto]==2.15.1",
     "pytest>=8.3",
     "ruff>=0.7",
 ]
@@ -27,7 +28,7 @@ packages = ["agent/member_services"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["agent", "backend/lambdas", "infra"]
+pythonpath = ["agent", "backend/lambdas", "backend/interceptor", "infra", "tests"]
 
 [tool.ruff]
 line-length = 100
@@ -37,5 +38,5 @@ target-version = "py312"
 select = ["E", "F", "I", "B", "S", "UP"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S101"]
+"tests/*" = ["S101", "S105", "S106"]
 "infra/app.py" = ["E402"]

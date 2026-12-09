@@ -5,25 +5,9 @@ import json
 import os
 from types import SimpleNamespace
 
+import jwt
 import pytest
-
-# Never use real AWS credentials or config in unit tests.
-os.environ.update(
-    AWS_DEFAULT_REGION="us-east-2",
-    AWS_ACCESS_KEY_ID="testing",
-    AWS_SECRET_ACCESS_KEY="testing",  # noqa: S106 (dummy value)
-    AWS_CONFIG_FILE=os.devnull,
-    AWS_SHARED_CREDENTIALS_FILE=os.devnull,
-)
-os.environ.pop("AWS_PROFILE", None)
-os.environ.pop("AWS_SESSION_TOKEN", None)
-for var, name in {
-    "CLAIMS_TABLE": "claims",
-    "MEMBERS_TABLE": "members",
-    "PLANS_TABLE": "plans",
-    "APPEALS_TABLE": "appeals",
-}.items():
-    os.environ.setdefault(var, name)
+from conftest import OTHER_KEY, make_token
 
 SEED = os.path.join(os.path.dirname(__file__), "..", "backend", "seed")
 
@@ -52,10 +36,13 @@ class FakeTable:
         self.items[tuple(Item[k] for k in self.keys)] = Item
 
 
-def ctx(caller=None, tool="get_claim", headers_as_string=False, gateway=True):
+def ctx(caller=None, tool="get_claim", headers_as_string=False, gateway=True, token=None):
+    """Gateway client context. `caller` is a member to mint a valid token for."""
     if not gateway:
         return SimpleNamespace(client_context=None, aws_request_id="direct-1")
-    headers = {} if caller is None else {"X-Member-Id": caller}
+    if token is None and caller is not None:
+        token = make_token(caller)
+    headers = {} if token is None else {"X-Member-Token": token}
     custom = {
         "bedrockAgentCoreToolName": f"member-services___{tool}",
         "bedrockAgentCoreAwsRequestId": "gw-req-1",
@@ -93,14 +80,11 @@ def audits(capsys):
 def test_member_reads_own_claim(tables, capsys):
     r = tables.claims.handler({"claimId": "CLM-0001"}, ctx("M1001"))
     assert r["claim"]["claimId"] == "CLM-0001"
-    assert audits(capsys)[-1] | {"requestId": None} == {
-        "audit": "ssc-07",
-        "requestId": None,
-        "tool": "get_claim",
-        "caller": "M1001",
-        "decision": "allow",
-        "claimId": "CLM-0001",
-    }
+    line = audits(capsys)[-1]
+    assert line["requestId"] == "gw-req-1"
+    assert (line["tool"], line["caller"], line["sub"]) == ("get_claim", "M1001", "sub-M1001")
+    assert (line["decision"], line["claimId"]) == ("allow", "CLM-0001")
+    assert line["jti"]
 
 
 @pytest.mark.parametrize(("caller", "other"), [("M1001", "CLM-0101"), ("M1002", "CLM-0001")])
@@ -186,12 +170,71 @@ def test_non_gateway_call_is_refused(tables, capsys, module, tool):
     assert audits(capsys)[-1]["decision"] == "not_gateway"
 
 
+BAD_TOKENS = {
+    "missing": None,
+    "empty": "",
+    "not_a_jwt": "not.a.jwt",
+    "wrong_key": make_token(key=OTHER_KEY),
+    "unknown_kid": make_token(kid="attacker-key"),
+    "hs256": make_token(key="shared-secret-shared-secret-shared", alg="HS256"),
+    "expired": make_token(exp=1, iat=0),
+    "wrong_issuer": make_token(iss="https://cognito-idp.us-east-2.amazonaws.com/us-east-2_Other"),
+    "wrong_audience": make_token(aud="another-client"),
+    "access_token": make_token(token_use="access"),
+    "no_member_claim": make_token(drop=("custom:member_id",)),
+    "blank_member_claim": make_token(member="  "),
+    "no_exp": make_token(drop=("exp",)),
+}
+
+
 @pytest.mark.parametrize(("module", "tool"), HANDLERS)
-@pytest.mark.parametrize("caller", [None, "", "   "])
-def test_missing_caller_is_refused(tables, capsys, module, tool, caller):
-    r = getattr(tables, module).handler({"claimId": "CLM-0001"}, ctx(caller, tool=tool))
+@pytest.mark.parametrize("case", sorted(BAD_TOKENS))
+def test_bad_token_is_refused(tables, capsys, module, tool, case):
+    r = getattr(tables, module).handler(
+        {"claimId": "CLM-0001", "reason": "x"}, ctx(token=BAD_TOKENS[case], tool=tool)
+    )
     assert r == {"statusCode": 401, "error": "Not authenticated"}
-    assert audits(capsys)[-1]["decision"] == "no_caller"
+    assert audits(capsys)[-1]["decision"] == "bad_token"
+    assert tables.t["appeals"].puts == []
+
+
+def test_unsigned_token_is_refused(tables):
+    unsigned = jwt.encode({"custom:member_id": "M1002", "token_use": "id"}, None, algorithm="none")
+    r = tables.claims.handler({"claimId": "CLM-0101"}, ctx(token=unsigned))
+    assert r["statusCode"] == 401
+
+
+# --- forged direct invocation (the M1 weakness) ---------------------------
+
+
+def test_forged_client_context_with_member_header_gets_nothing(tables):
+    """A direct invoke that fakes Gateway metadata and names another member."""
+    forged = SimpleNamespace(
+        client_context=SimpleNamespace(
+            custom={
+                "bedrockAgentCoreToolName": "claims___get_claim",
+                "bedrockAgentCoreAwsRequestId": "forged",
+                "bedrockAgentCorePropagatedHeaders": {"x-member-id": "M1002"},
+            }
+        )
+    )
+    r = tables.claims.handler({"claimId": "CLM-0101"}, forged)
+    assert r["statusCode"] == 401
+
+
+def test_forged_client_context_with_own_token_reaches_only_own_data(tables):
+    """M1001 holds a valid token and invokes directly, asking for M1002's claim."""
+    r = tables.claims.handler({"claimId": "CLM-0101", "memberId": "M1002"}, ctx("M1001"))
+    assert r == {"statusCode": 404, "error": "Claim not found"}
+
+
+def test_token_is_never_logged(tables, capsys):
+    token = make_token("M1001")
+    tables.claims.handler({"claimId": "CLM-0001"}, ctx(token=token))
+    tables.claims.handler({}, ctx(token=make_token(key=OTHER_KEY)))
+    out = capsys.readouterr().out
+    assert token not in out
+    assert token.split(".")[2] not in out
 
 
 @pytest.mark.parametrize(("module", "tool"), HANDLERS)

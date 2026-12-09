@@ -1,7 +1,7 @@
 """Backend Lambdas behind the tool gateway: claims, benefits, appeals.
 
-Each function gets only the table access its tools need. Who may invoke them
-is set in M2, when the Gateway's role is created.
+Each function gets only the table access its tools need, and verifies the
+member's ID token itself against the user pool (``MEMBER_TOKEN_*``).
 """
 
 from pathlib import Path
@@ -11,15 +11,23 @@ from aws_cdk import aws_lambda as lambda_
 from aws_cdk import aws_logs as logs
 from constructs import Construct
 
+from member_services_infra.bundling import python_code
 from member_services_infra.data import Data
+from member_services_infra.identity import Identity
 
 LAMBDA_DIR = Path(__file__).resolve().parents[2] / "backend" / "lambdas"
 
 
 class Backend(Construct):
-    def __init__(self, scope: Construct, construct_id: str, data: Data) -> None:
+    def __init__(
+        self, scope: Construct, construct_id: str, data: Data, identity: Identity
+    ) -> None:
         super().__init__(scope, construct_id)
-        code = lambda_.Code.from_asset(str(LAMBDA_DIR), exclude=["__pycache__", "*.pyc"])
+        code = python_code(LAMBDA_DIR)
+        token_env = {
+            "MEMBER_TOKEN_ISSUER": identity.issuer,
+            "MEMBER_TOKEN_AUDIENCE": identity.client.user_pool_client_id,
+        }
 
         def fn(fid: str, module: str, env: dict[str, str]) -> lambda_.Function:
             return lambda_.Function(
@@ -31,7 +39,7 @@ class Backend(Construct):
                 code=code,
                 timeout=Duration.seconds(10),
                 memory_size=256,
-                environment=env,
+                environment={**env, **token_env},
                 log_group=logs.LogGroup(self, f"{fid}Logs", retention=logs.RetentionDays.ONE_MONTH),
             )
 
@@ -53,3 +61,9 @@ class Backend(Construct):
         )
         data.claims.grant_read_data(self.appeals)
         data.appeals.grant(self.appeals, "dynamodb:PutItem")
+
+        self.functions = {
+            "claims": self.claims,
+            "benefits": self.benefits,
+            "appeals": self.appeals,
+        }

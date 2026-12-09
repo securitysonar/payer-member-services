@@ -7,12 +7,14 @@ interceptor, Cedar policy engine), agent (AgentCore Runtime) and audit
 (CloudTrail).
 """
 
-from aws_cdk import Aspects, Stack, Tags
+from aws_cdk import Aspects, CfnOutput, Stack, Tags
 from constructs import Construct
 
 from member_services_infra.backend import Backend
 from member_services_infra.data import Data
 from member_services_infra.destroyable import DestroyEverything
+from member_services_infra.gateway import Gateway
+from member_services_infra.identity import Identity
 
 
 class MemberServicesStack(Stack):
@@ -22,5 +24,13 @@ class MemberServicesStack(Stack):
         Tags.of(self).add("data", "synthetic")
         Aspects.of(self).add(DestroyEverything())
 
+        self.identity = Identity(self, "Identity")
         self.data = Data(self, "Data")
-        self.backend = Backend(self, "Backend", self.data)
+        self.backend = Backend(self, "Backend", self.data, self.identity)
+        self.gateway = Gateway(
+            self, "Gateway", identity=self.identity, functions=self.backend.functions
+        )
+
+        CfnOutput(self, "GatewayUrl", value=self.gateway.url)
+        CfnOutput(self, "UserPoolId", value=self.identity.user_pool.user_pool_id)
+        CfnOutput(self, "AppClientId", value=self.identity.client.user_pool_client_id)

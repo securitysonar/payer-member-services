@@ -6,7 +6,7 @@ agent reads on their behalf. It is the reference workload for the AgentCore
 part of Security Sonar's agent platform research series, scored against the
 Security Sonar Agent Platform Controls (SSC-01 to SSC-15) and the NIST AI RMF.
 
-**Status:** M1, synthetic data and the backend (claims, benefits, appeals) with ownership checks. Not yet deployed. No gateway or agent yet.
+**Status:** M2, Cognito, the AgentCore Gateway (JWT authorizer, interceptor, Cedar policy engine in ENFORCE) and a backend that verifies the member's ID token itself. Not yet deployed. No agent yet.
 
 ## What it will do (v1)
 
@@ -31,7 +31,8 @@ All member, plan and claims data is synthetic.
 | Path | Contents |
 |---|---|
 | `agent/` | The agent (AgentCore Runtime) |
-| `backend/lambdas/` | Claims and benefits services behind the tool gateway |
+| `backend/lambdas/` | Claims, benefits and appeals tools; each verifies the member's token |
+| `backend/interceptor/` | Gateway interceptor that forwards the member's ID token |
 | `infra/` | AWS CDK app: one stack for identity, data, backend, gateway, agent and audit |
 | `scripts/` | Deployment helpers and the SSC-07 proof runner |
 | `tests/` | Unit tests |
@@ -72,6 +73,9 @@ CDK publishes to the bootstrap bucket and repository (clean with `cdk gc`),
 and the CDK bootstrap stack itself, which other CDK apps in the account may
 share. Export any evidence (for example `evidence/ssc-07/`) before
 destroying, because the CloudTrail bucket goes with the stack.
+
+Lambda packages are built locally with `uv` for Linux arm64; without `uv`,
+CDK falls back to Docker.
 
 Requires the AWS CLI, `uv`, Node.js (for `npx aws-cdk`), and an account
 bootstrapped with `cdk bootstrap`. Default region: `us-east-2`.
