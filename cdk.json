@@ -1,0 +1,11 @@
+{
+  "app": "uv run --extra cdk python infra/app.py",
+  "watch": {
+    "include": ["infra/**"],
+    "exclude": ["**/__pycache__", "cdk.out"]
+  },
+  "context": {
+    "@aws-cdk/core:checkSecretUsage": true,
+    "@aws-cdk/core:target-partitions": ["aws"]
+  }
+}

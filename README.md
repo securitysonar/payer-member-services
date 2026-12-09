@@ -32,7 +32,7 @@ All member, plan and claims data is synthetic.
 |---|---|
 | `agent/` | The agent (AgentCore Runtime) |
 | `backend/lambdas/` | Claims and benefits services behind the tool gateway |
-| `infra/` | Gateway, identity, IAM, logging and data infrastructure |
+| `infra/` | AWS CDK app: one stack for identity, data, backend, gateway, agent and audit |
 | `scripts/` | Deployment helpers and the SSC-07 proof runner |
 | `tests/` | Unit tests |
 | `docs/design/` | Design notes |
@@ -40,10 +40,40 @@ All member, plan and claims data is synthetic.
 ## Development
 
 ```bash
-uv sync --extra dev
+uv sync --extra dev --extra cdk
 uv run pytest
 uv run ruff check .
 ```
+
+## Deploy and destroy
+
+All infrastructure is a single AWS CDK (Python) stack, `PayerMemberServices`,
+in `infra/`. Nothing is created by hand or by script outside CDK.
+
+```bash
+scripts/deploy.sh                       # synth --strict, diff, deploy
+scripts/destroy.sh                      # cdk destroy, then check for leftovers
+scripts/destroy.sh --delete-leftovers   # also delete service-created log groups
+```
+
+The data is synthetic, so the stack is built to be removed completely:
+
+- An aspect sets a DESTROY deletion policy on every resource, overriding
+  construct defaults that retain tables, log groups and keys. A unit test
+  fails if any resource in the synthesized template would be retained.
+- S3 buckets are created with `auto_delete_objects=True`.
+- No termination protection.
+- `destroy.sh` confirms the stack is gone and lists log groups that AWS
+  services create at runtime outside CloudFormation.
+
+Two things `cdk destroy` does not remove: container images and files that
+CDK publishes to the bootstrap bucket and repository (clean with `cdk gc`),
+and the CDK bootstrap stack itself, which other CDK apps in the account may
+share. Export any evidence (for example `evidence/ssc-07/`) before
+destroying, because the CloudTrail bucket goes with the stack.
+
+Requires the AWS CLI, `uv`, Node.js (for `npx aws-cdk`), and an account
+bootstrapped with `cdk bootstrap`. Default region: `us-east-2`.
 
 ## Design references
 

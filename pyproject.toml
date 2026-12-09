@@ -12,6 +12,10 @@ dev = [
     "pytest>=8.3",
     "ruff>=0.7",
 ]
+cdk = [
+    "aws-cdk-lib>=2.278.0",
+    "constructs>=10",
+]
 
 [build-system]
 requires = ["hatchling>=1.25"]
@@ -22,7 +26,7 @@ packages = ["agent/member_services"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["agent", "backend"]
+pythonpath = ["agent", "backend", "infra"]
 
 [tool.ruff]
 line-length = 100
@@ -33,3 +37,4 @@ select = ["E", "F", "I", "B", "S", "UP"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S101"]
+"infra/app.py" = ["E402"]

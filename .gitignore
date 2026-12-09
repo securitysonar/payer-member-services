@@ -12,3 +12,5 @@ htmlcov/
 *.zip
 .aws-sam/
 cdk.out/
+cdk.out/
+cdk.context.json.bak
