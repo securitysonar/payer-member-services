@@ -11,6 +11,7 @@ from aws_cdk import Aspects, CfnOutput, Stack, Tags
 from constructs import Construct
 
 from member_services_infra.agent import MemberAgent
+from member_services_infra.audit import Audit
 from member_services_infra.backend import Backend
 from member_services_infra.data import Data
 from member_services_infra.destroyable import DestroyEverything
@@ -32,6 +33,8 @@ class MemberServicesStack(Stack):
             self, "Gateway", identity=self.identity, functions=self.backend.functions
         )
 
+        self.audit = Audit(self, "Audit", gateway_arn=self.gateway.gateway.attr_gateway_arn)
+
         self.agent = MemberAgent(
             self, "Agent", identity=self.identity, gateway_url=self.gateway.url
         )
@@ -40,3 +43,5 @@ class MemberServicesStack(Stack):
         CfnOutput(self, "GatewayUrl", value=self.gateway.url)
         CfnOutput(self, "UserPoolId", value=self.identity.user_pool.user_pool_id)
         CfnOutput(self, "AppClientId", value=self.identity.client.user_pool_client_id)
+        CfnOutput(self, "GatewayArn", value=self.gateway.gateway.attr_gateway_arn)
+        CfnOutput(self, "TrailBucket", value=self.audit.bucket.bucket_name)
