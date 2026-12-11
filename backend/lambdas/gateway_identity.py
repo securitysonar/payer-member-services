@@ -11,9 +11,10 @@ is used for routing and the audit line only. A caller with
 still needs a token Cognito signed for the member, and it has no matching
 CloudTrail ``InvokeGateway`` event, which the SSC-07 join reports.
 
-Every call logs one JSON line with the Gateway request ID and the token's
-``sub`` and ``jti``. CloudTrail records the same ``jti`` for the
-``InvokeGateway`` call, so each read can be joined to the verified user.
+Every call logs one JSON line with the Gateway request ID, the Lambda request
+ID, and the token's ``sub`` and ``jti``. CloudTrail's ``InvokeGateway`` record
+has the same Gateway request ID, ``sub`` and ``jti``, and lists the Lambda
+request ID in ``downstreamRequestIds``, so each read joins to the verified user.
 """
 
 import json
@@ -46,6 +47,10 @@ def gateway_call(context: Any) -> dict | None:
         "token": token if isinstance(token, str) else "",
         "caller": None,
         "request_id": custom.get("bedrockAgentCoreAwsRequestId"),
+        # Assigned by Lambda, not the caller. CloudTrail lists it in the
+        # InvokeGateway record's downstreamRequestIds, so a direct invoke
+        # can't produce a line that joins.
+        "lambda_request_id": getattr(context, "aws_request_id", None),
         # Gateway tool names are "<target>___<tool>"; keep the tool part.
         "tool": tool.split("___")[-1] if isinstance(tool, str) else None,
     }
@@ -56,6 +61,7 @@ def audit(gw: dict, **fields: Any) -> None:
     line = {
         "audit": "ssc-07",
         "requestId": gw["request_id"],
+        "lambdaRequestId": gw.get("lambda_request_id"),
         "tool": gw["tool"],
         "caller": gw["caller"],
         "sub": gw.get("sub"),

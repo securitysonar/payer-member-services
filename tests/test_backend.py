@@ -48,7 +48,9 @@ def ctx(caller=None, tool="get_claim", headers_as_string=False, gateway=True, to
         "bedrockAgentCoreAwsRequestId": "gw-req-1",
         "bedrockAgentCorePropagatedHeaders": json.dumps(headers) if headers_as_string else headers,
     }
-    return SimpleNamespace(client_context=SimpleNamespace(custom=custom))
+    return SimpleNamespace(
+        client_context=SimpleNamespace(custom=custom), aws_request_id="lambda-req-1"
+    )
 
 
 @pytest.fixture
@@ -82,6 +84,7 @@ def test_member_reads_own_claim(tables, capsys):
     assert r["claim"]["claimId"] == "CLM-0001"
     line = audits(capsys)[-1]
     assert line["requestId"] == "gw-req-1"
+    assert line["lambdaRequestId"] == "lambda-req-1"
     assert (line["tool"], line["caller"], line["sub"]) == ("get_claim", "M1001", "sub-M1001")
     assert (line["decision"], line["claimId"]) == ("allow", "CLM-0001")
     assert line["jti"]

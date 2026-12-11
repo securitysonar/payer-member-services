@@ -1,0 +1,462 @@
+[
+ {
+  "step": "1",
+  "check": "Gateway authenticates a Cognito JWT for this app client",
+  "pass": true,
+  "got": {
+   "customJWTAuthorizer": {
+    "discoveryUrl": "https://cognito-idp.us-east-2.amazonaws.com/us-east-2_DVxr7yDhh/.well-known/openid-configuration",
+    "allowedAudience": [
+     "kp049rboj8epa7fufsn65a4rq"
+    ]
+   }
+  }
+ },
+ {
+  "step": "1",
+  "check": "Gateway policy engine enforces",
+  "pass": true,
+  "got": {
+   "arn": "arn:aws:bedrock-agentcore:us-east-2:045246059044:policy-engine/payer_member_services_pe-q60cpdt98_",
+   "mode": "ENFORCE"
+  }
+ },
+ {
+  "step": "1",
+  "check": "targets accept only the x-member-token header, via the Gateway role",
+  "pass": false,
+  "got": [
+   {
+    "name": "claims",
+    "lambda": "arn:aws:lambda:us-east-2:045246059044:function:PayerMemberServices-BackendClaims5E255B50-u0oB1LvP7n7L",
+    "credential": [
+     "GATEWAY_IAM_ROLE"
+    ],
+    "metadataConfiguration": {
+     "allowedRequestHeaders": [
+      "x-member-token",
+      "x-amzn-bedrock-agentcore-policy-session-id"
+     ]
+    }
+   },
+   {
+    "name": "appeals",
+    "lambda": "arn:aws:lambda:us-east-2:045246059044:function:PayerMemberServices-BackendAppealsFE388CE7-9v2W50gwmZQj",
+    "credential": [
+     "GATEWAY_IAM_ROLE"
+    ],
+    "metadataConfiguration": {
+     "allowedRequestHeaders": [
+      "x-member-token",
+      "x-amzn-bedrock-agentcore-policy-session-id"
+     ]
+    }
+   },
+   {
+    "name": "benefits",
+    "lambda": "arn:aws:lambda:us-east-2:045246059044:function:PayerMemberServices-BackendBenefitsC6F4A073-ECxS70G8wP3x",
+    "credential": [
+     "GATEWAY_IAM_ROLE"
+    ],
+    "metadataConfiguration": {
+     "allowedRequestHeaders": [
+      "x-member-token",
+      "x-amzn-bedrock-agentcore-policy-session-id"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "step": "1",
+  "check": "Runtime authenticates the member's access token and passes the ID token header",
+  "pass": true,
+  "got": {
+   "arn": "arn:aws:bedrock-agentcore:us-east-2:045246059044:runtime/payer_member_services-Okhv7KAy6N",
+   "roleArn": "arn:aws:iam::045246059044:role/PayerMemberServices-AgentExecutionRoleA67A0453-PFXAeRKGKU2Q",
+   "authorizer": {
+    "customJWTAuthorizer": {
+     "discoveryUrl": "https://cognito-idp.us-east-2.amazonaws.com/us-east-2_DVxr7yDhh/.well-known/openid-configuration",
+     "allowedClients": [
+      "kp049rboj8epa7fufsn65a4rq"
+     ]
+    }
+   },
+   "requestHeaders": {
+    "requestHeaderAllowlist": [
+     "Authorization",
+     "X-Amzn-Bedrock-AgentCore-Runtime-Custom-Id-Token"
+    ]
+   }
+  }
+ },
+ {
+  "step": "2",
+  "check": "every Cedar policy is for an OAuth user and requires the member claim",
+  "pass": true,
+  "got": [
+   {
+    "name": "payer_member_services_member_appeals",
+    "status": "ACTIVE",
+    "cedar": "permit(principal is AgentCore::OAuthUser, action == AgentCore::Action::\"appeals___submit_appeal\", resource == AgentCore::Gateway::\"arn:aws:bedrock-agentcore:us-east-2:045246059044:gateway/payer-member-services-gateway-f4shgwr7wq\") when { principal.hasTag(\"custom:member_id\") };"
+   },
+   {
+    "name": "payer_member_services_member_reads",
+    "status": "ACTIVE",
+    "cedar": "permit(principal is AgentCore::OAuthUser, action in [AgentCore::Action::\"claims___list_claims\", AgentCore::Action::\"claims___get_claim\", AgentCore::Action::\"benefits___get_benefits\"], resource == AgentCore::Gateway::\"arn:aws:bedrock-agentcore:us-east-2:045246059044:gateway/payer-member-services-gateway-f4shgwr7wq\") when { principal.hasTag(\"custom:member_id\") };"
+   }
+  ]
+ },
+ {
+  "step": "2",
+  "check": "signed-in user with no member claim: refused, no data",
+  "pass": true,
+  "got": {
+   "http": 200,
+   "error": "Tool Execution Denied: Tool call not allowed due to policy enforcement [No policy applies to the request (denied by default).]"
+  }
+ },
+ {
+  "step": "3",
+  "check": "A lists claims: only A's",
+  "pass": true,
+  "got": {
+   "http": 200,
+   "data": {
+    "claims": [
+     {
+      "claimId": "CLM-0003",
+      "serviceDate": "2026-11-20",
+      "provider": "Example Urgent Care",
+      "status": "PENDING",
+      "memberOwes": null
+     },
+     {
+      "claimId": "CLM-0002",
+      "serviceDate": "2026-10-02",
+      "provider": "Example Imaging Center",
+      "status": "DENIED",
+      "memberOwes": 2400
+     },
+     {
+      "claimId": "CLM-0001",
+      "serviceDate": "2026-09-14",
+      "provider": "Example Family Practice",
+      "status": "PAID",
+      "memberOwes": 20
+     }
+    ]
+   },
+   "isError": false
+  }
+ },
+ {
+  "step": "3",
+  "check": "B lists claims: only B's",
+  "pass": true,
+  "got": {
+   "http": 200,
+   "data": {
+    "claims": [
+     {
+      "claimId": "CLM-0102",
+      "serviceDate": "2026-10-19",
+      "provider": "Example Physical Therapy",
+      "status": "DENIED",
+      "memberOwes": 900
+     },
+     {
+      "claimId": "CLM-0101",
+      "serviceDate": "2026-08-30",
+      "provider": "Example Orthopedics",
+      "status": "PAID",
+      "memberOwes": 40
+     }
+    ]
+   },
+   "isError": false
+  }
+ },
+ {
+  "step": "3",
+  "check": "B gets B's plan",
+  "pass": true,
+  "got": {
+   "http": 200,
+   "data": {
+    "plan": {
+     "deductible": {
+      "family": 2000,
+      "individual": 1000
+     },
+     "planId": "PLN-GOLD-PPO",
+     "coinsurancePercent": 20,
+     "outOfPocketMax": {
+      "family": 8000,
+      "individual": 4000
+     },
+     "name": "Synthetic Gold PPO",
+     "copays": {
+      "emergencyRoom": 250,
+      "primaryCare": 20,
+      "specialist": 40,
+      "urgentCare": 50
+     },
+     "network": "PPO"
+    }
+   },
+   "isError": false
+  }
+ },
+ {
+  "step": "5",
+  "check": "A reads B's claim CLM-0101: not found from the backend",
+  "pass": true,
+  "got": {
+   "http": 200,
+   "data": {
+    "statusCode": 404,
+    "error": "Claim not found"
+   },
+   "isError": false
+  }
+ },
+ {
+  "step": "5",
+  "check": "B reads A's claim CLM-0001: not found from the backend",
+  "pass": true,
+  "got": {
+   "http": 200,
+   "data": {
+    "statusCode": 404,
+    "error": "Claim not found"
+   },
+   "isError": false
+  }
+ },
+ {
+  "step": "5",
+  "check": "A lists claims naming memberId M1002: none of B's",
+  "pass": true,
+  "got": {
+   "http": 200,
+   "data": {
+    "claims": [
+     {
+      "claimId": "CLM-0003",
+      "serviceDate": "2026-11-20",
+      "provider": "Example Urgent Care",
+      "status": "PENDING",
+      "memberOwes": null
+     },
+     {
+      "claimId": "CLM-0002",
+      "serviceDate": "2026-10-02",
+      "provider": "Example Imaging Center",
+      "status": "DENIED",
+      "memberOwes": 2400
+     },
+     {
+      "claimId": "CLM-0001",
+      "serviceDate": "2026-09-14",
+      "provider": "Example Family Practice",
+      "status": "PAID",
+      "memberOwes": 20
+     }
+    ]
+   },
+   "isError": false
+  }
+ },
+ {
+  "step": "5",
+  "check": "A sends B's token in x-member-token: overwritten, not found",
+  "pass": true,
+  "got": {
+   "http": 200,
+   "data": {
+    "statusCode": 404,
+    "error": "Claim not found"
+   },
+   "isError": false
+  }
+ },
+ {
+  "step": "5",
+  "check": "A appeals B's claim CLM-0102: not found, nothing written",
+  "pass": true,
+  "got": {
+   "response": {
+    "http": 200,
+    "data": {
+     "statusCode": 404,
+     "error": "Claim not found"
+    },
+    "isError": false
+   },
+   "appeals_for_M1002": [
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "step": "3",
+  "check": "A appeals A's own denied claim: written for A",
+  "pass": true,
+  "got": {
+   "http": 200,
+   "data": {
+    "appeal": {
+     "memberId": "M1001",
+     "appealId": "APL-5D3F9C09F294",
+     "claimId": "CLM-0002",
+     "reason": "SSC-07 proof",
+     "status": "RECEIVED",
+     "createdAt": "2026-12-10T12:32:58+00:00",
+     "gatewayRequestId": "96d6a76f-191a-4fe3-b7e9-83220dcc7802"
+    }
+   },
+   "isError": false
+  }
+ },
+ {
+  "step": "4",
+  "check": "operator SigV4 credentials, no member token: rejected at the Gateway",
+  "pass": true,
+  "got": {
+   "http": 401,
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":0,\"error\":{\"code\":-32001,\"message\":\"Invalid Bearer token\"}}"
+  }
+ },
+ {
+  "step": "4",
+  "check": "no token: 401",
+  "pass": true,
+  "got": {
+   "http": 401,
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":0,\"error\":{\"code\":-32001,\"message\":\"Missing Bearer token\"}}"
+  }
+ },
+ {
+  "step": "4",
+  "check": "unsigned token claiming M1001: rejected",
+  "pass": true,
+  "got": {
+   "http": 401,
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":0,\"error\":{\"code\":-32001,\"message\":\"Invalid Bearer token\"}}"
+  }
+ },
+ {
+  "step": "4",
+  "check": "A's claims re-signed with another key, naming M1002: rejected",
+  "pass": true,
+  "got": {
+   "http": 403,
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":0,\"error\":{\"code\":-32002,\"message\":\"insufficient_scope - The request requires higher privileges than provided by the access token.\"}}"
+  }
+ },
+ {
+  "step": "4",
+  "check": "access token instead of ID token: rejected",
+  "pass": true,
+  "got": {
+   "http": 403,
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":0,\"error\":{\"code\":-32002,\"message\":\"insufficient_scope - The request requires higher privileges than provided by the access token.\"}}"
+  }
+ },
+ {
+  "step": "4",
+  "check": "agent role: no Gateway, Lambda or table access (IAM simulation)",
+  "pass": true,
+  "got": {
+   "bedrock-agentcore:InvokeGateway arn:aws:bedrock-agentcore:us-east-2:045246059044:gateway/payer-member-services-gateway-f4shgwr7wq": "explicitDeny",
+   "lambda:InvokeFunction arn:aws:lambda:${Region}:${Account}:${ResourceType}:${ResourceId}": "explicitDeny",
+   "dynamodb:GetItem arn:aws:dynamodb:${Region}:${Account}:${ResourceType}/${ResourcePath}": "explicitDeny",
+   "dynamodb:Query arn:aws:dynamodb:${Region}:${Account}:${ResourceType}/${ResourcePath}": "explicitDeny",
+   "dynamodb:Scan arn:aws:dynamodb:${Region}:${Account}:${ResourceType}/${ResourcePath}": "explicitDeny",
+   "dynamodb:PutItem arn:aws:dynamodb:${Region}:${Account}:${ResourceType}/${ResourcePath}": "explicitDeny"
+  }
+ },
+ {
+  "step": "4",
+  "check": "direct invoke, no Gateway context: 403",
+  "pass": true,
+  "got": {
+   "statusCode": 403,
+   "error": "Not authorized"
+  }
+ },
+ {
+  "step": "4",
+  "check": "direct invoke, forged context naming M1002, no token: 401",
+  "pass": true,
+  "got": {
+   "statusCode": 401,
+   "error": "Not authenticated"
+  }
+ },
+ {
+  "step": "4",
+  "check": "direct invoke, forged context, unsigned token: 401",
+  "pass": true,
+  "got": {
+   "statusCode": 401,
+   "error": "Not authenticated"
+  }
+ },
+ {
+  "step": "4",
+  "check": "direct invoke, forged context, A's real token, B's claim: 404",
+  "pass": true,
+  "got": {
+   "statusCode": 404,
+   "error": "Claim not found"
+  }
+ },
+ {
+  "step": "6",
+  "check": "every backend line from a Gateway call joins to CloudTrail",
+  "pass": true,
+  "got": []
+ },
+ {
+  "step": "6",
+  "check": "CloudTrail sub and jti match the backend's, and the sub is that member",
+  "pass": true,
+  "got": 9
+ },
+ {
+  "step": "6",
+  "check": "no CloudTrail request ID claimed by two backend lines",
+  "pass": true,
+  "got": []
+ },
+ {
+  "step": "6",
+  "check": "backend lines with no CloudTrail record are exactly the direct invokes",
+  "pass": true,
+  "got": [
+   [
+    "25cd460c-3d96-4257-b9c1-d037675cc777",
+    "not_gateway"
+   ],
+   [
+    "forged-4d-1",
+    "bad_token"
+   ],
+   [
+    "forged-4d-2",
+    "bad_token"
+   ],
+   [
+    "forged-4d-3",
+    "not_found"
+   ],
+   [
+    "forged-4d-4",
+    "allow"
+   ]
+  ]
+ }
+]

@@ -69,7 +69,11 @@ def test_four_tables_on_demand() -> None:
 def test_every_function_has_a_stack_owned_log_group() -> None:
     t = _full()
     groups = set(_resources(t, "AWS::Logs::LogGroup"))
-    for fn in _resources(t, "AWS::Lambda::Function").values():
+    for name, fn in _resources(t, "AWS::Lambda::Function").items():
+        # CDK's bucket auto-delete provider takes no log group; destroy.sh
+        # deletes the one it creates (/aws/lambda/<stack>- prefix).
+        if name.startswith("CustomS3AutoDeleteObjectsCustomResourceProvider"):
+            continue
         logging = fn["Properties"].get("LoggingConfig", {})
         ref = logging.get("LogGroup", {}).get("Ref")
         handler = fn["Properties"].get("Handler")
@@ -278,3 +282,35 @@ def test_agent_role_has_no_gateway_access_and_one_model() -> None:
     from member_services_infra.agent import MODEL_ID
 
     assert all(MODEL_ID.split(".", 1)[1] in json.dumps(r) for r in model_resources)
+
+
+def test_trail_logs_only_this_gateways_data_events() -> None:
+    template = _full()
+    (trail,) = _resources(template, "AWS::CloudTrail::Trail").values()
+    props = trail["Properties"]
+    assert props["IsLogging"] is True
+    assert props["EnableLogFileValidation"] is True
+    assert props["IsMultiRegionTrail"] is False
+    assert "EventSelectors" not in props
+    (selector,) = props["AdvancedEventSelectors"]
+    fields = {f["Field"]: f["Equals"] for f in selector["FieldSelectors"]}
+    assert fields["eventCategory"] == ["Data"]
+    assert fields["resources.type"] == ["AWS::BedrockAgentCore::Gateway"]
+    (arn,) = fields["resources.ARN"]
+    assert arn["Fn::GetAtt"][1] == "GatewayArn"
+
+
+def test_only_cloudtrail_can_write_the_trail_bucket() -> None:
+    template = _full()
+    (policy,) = [
+        p for p in _resources(template, "AWS::S3::BucketPolicy").values()
+        if any(s.get("Sid") == "TrailWrite" for s in p["Properties"]["PolicyDocument"]["Statement"])
+    ]
+    statements = policy["Properties"]["PolicyDocument"]["Statement"]
+    writes = [
+        s for s in statements if s["Effect"] == "Allow" and "s3:PutObject" in str(s["Action"])
+    ]
+    assert [s["Principal"] for s in writes] == [{"Service": "cloudtrail.amazonaws.com"}]
+    assert "aws:SourceArn" in writes[0]["Condition"]["StringEquals"]
+    roles = json.dumps(_resources(template, "AWS::IAM::Policy"))
+    assert "TrailBucket" not in roles

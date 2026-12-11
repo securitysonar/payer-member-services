@@ -1,0 +1,13 @@
+{
+ "run_at": "2026-12-10T12:32:47+00:00",
+ "stack": "PayerMemberServices",
+ "region": "us-east-2",
+ "gateway": "arn:aws:bedrock-agentcore:us-east-2:045246059044:gateway/payer-member-services-gateway-f4shgwr7wq",
+ "passed": 28,
+ "total": 29,
+ "members": {
+  "d16b2560-00d1-7037-7307-fc5982e42b02": "M1001",
+  "515bd510-7031-708e-7d8f-ddea11c5a34d": "M1002",
+  "015ba580-4031-70f7-f679-fb9d403271dd": null
+ }
+}

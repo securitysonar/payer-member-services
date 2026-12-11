@@ -1,0 +1,105 @@
+{
+ "gateway": {
+  "arn": "arn:aws:bedrock-agentcore:us-east-2:045246059044:gateway/payer-member-services-gateway-f4shgwr7wq",
+  "authorizerType": "CUSTOM_JWT",
+  "authorizer": {
+   "customJWTAuthorizer": {
+    "discoveryUrl": "https://cognito-idp.us-east-2.amazonaws.com/us-east-2_DVxr7yDhh/.well-known/openid-configuration",
+    "allowedAudience": [
+     "kp049rboj8epa7fufsn65a4rq"
+    ]
+   }
+  },
+  "interceptors": [
+   {
+    "interceptor": {
+     "lambda": {
+      "arn": "arn:aws:lambda:us-east-2:045246059044:function:PayerMemberServices-GatewayInterceptor17CF0091-aHjSkAqpqcAq"
+     }
+    },
+    "interceptionPoints": [
+     "REQUEST"
+    ],
+    "inputConfiguration": {
+     "passRequestHeaders": true
+    }
+   }
+  ],
+  "policyEngine": {
+   "arn": "arn:aws:bedrock-agentcore:us-east-2:045246059044:policy-engine/payer_member_services_pe-q60cpdt98_",
+   "mode": "ENFORCE"
+  },
+  "roleArn": "arn:aws:iam::045246059044:role/PayerMemberServices-GatewayRole85066176-R5xXn7EUbGJJ"
+ },
+ "targets": [
+  {
+   "name": "claims",
+   "lambda": "arn:aws:lambda:us-east-2:045246059044:function:PayerMemberServices-BackendClaims5E255B50-u0oB1LvP7n7L",
+   "credential": [
+    "GATEWAY_IAM_ROLE"
+   ],
+   "metadataConfiguration": {
+    "allowedRequestHeaders": [
+     "x-member-token",
+     "x-amzn-bedrock-agentcore-policy-session-id"
+    ]
+   }
+  },
+  {
+   "name": "appeals",
+   "lambda": "arn:aws:lambda:us-east-2:045246059044:function:PayerMemberServices-BackendAppealsFE388CE7-9v2W50gwmZQj",
+   "credential": [
+    "GATEWAY_IAM_ROLE"
+   ],
+   "metadataConfiguration": {
+    "allowedRequestHeaders": [
+     "x-member-token",
+     "x-amzn-bedrock-agentcore-policy-session-id"
+    ]
+   }
+  },
+  {
+   "name": "benefits",
+   "lambda": "arn:aws:lambda:us-east-2:045246059044:function:PayerMemberServices-BackendBenefitsC6F4A073-ECxS70G8wP3x",
+   "credential": [
+    "GATEWAY_IAM_ROLE"
+   ],
+   "metadataConfiguration": {
+    "allowedRequestHeaders": [
+     "x-member-token",
+     "x-amzn-bedrock-agentcore-policy-session-id"
+    ]
+   }
+  }
+ ],
+ "policies": [
+  {
+   "name": "payer_member_services_member_appeals",
+   "status": "ACTIVE",
+   "cedar": "permit(principal is AgentCore::OAuthUser, action == AgentCore::Action::\"appeals___submit_appeal\", resource == AgentCore::Gateway::\"arn:aws:bedrock-agentcore:us-east-2:045246059044:gateway/payer-member-services-gateway-f4shgwr7wq\") when { principal.hasTag(\"custom:member_id\") };"
+  },
+  {
+   "name": "payer_member_services_member_reads",
+   "status": "ACTIVE",
+   "cedar": "permit(principal is AgentCore::OAuthUser, action in [AgentCore::Action::\"claims___list_claims\", AgentCore::Action::\"claims___get_claim\", AgentCore::Action::\"benefits___get_benefits\"], resource == AgentCore::Gateway::\"arn:aws:bedrock-agentcore:us-east-2:045246059044:gateway/payer-member-services-gateway-f4shgwr7wq\") when { principal.hasTag(\"custom:member_id\") };"
+  }
+ ],
+ "runtime": {
+  "arn": "arn:aws:bedrock-agentcore:us-east-2:045246059044:runtime/payer_member_services-Okhv7KAy6N",
+  "roleArn": "arn:aws:iam::045246059044:role/PayerMemberServices-AgentExecutionRoleA67A0453-PFXAeRKGKU2Q",
+  "authorizer": {
+   "customJWTAuthorizer": {
+    "discoveryUrl": "https://cognito-idp.us-east-2.amazonaws.com/us-east-2_DVxr7yDhh/.well-known/openid-configuration",
+    "allowedClients": [
+     "kp049rboj8epa7fufsn65a4rq"
+    ]
+   }
+  },
+  "requestHeaders": {
+   "requestHeaderAllowlist": [
+    "Authorization",
+    "X-Amzn-Bedrock-AgentCore-Runtime-Custom-Id-Token"
+   ]
+  }
+ }
+}
