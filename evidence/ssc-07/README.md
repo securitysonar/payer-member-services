@@ -6,6 +6,11 @@ goes straight to the Gateway or the backend functions, so a model refusal
 can't stand in for a control. Tokens are never written; files hold `sub` and
 `jti` values only, from Cognito users deleted with the stack.
 
+The AWS account ID in these files and in `evidence/assessor/` has been
+replaced with the documentation placeholder `123456789012`, and the name of
+another project's trail in the same account with `other-trail`. Nothing else
+was changed.
+
 Each run folder holds:
 
 - `summary.json`: run time, Gateway, pass count, and which Cognito `sub` is which member.
