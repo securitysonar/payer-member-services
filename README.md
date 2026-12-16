@@ -26,6 +26,12 @@ member to the data (control SSC-07):
 
 All member, plan and claims data is synthetic.
 
+## Architecture
+
+[![Architecture of the payer member services agent on AWS Bedrock AgentCore (v1): a member signs in with Amazon Cognito; the AgentCore Runtime and the agent verify the member's tokens; the AgentCore Gateway verifies the ID token again, its interceptor forwards it as x-member-token, and its Cedar policy engine enforces per-member policy; the claims, benefits and appeals Lambda tools each verify the token again before reading DynamoDB. A direct Lambda invoke with a forged Gateway context is refused. A CloudTrail trail on the Gateway and the backend audit lines are joined on the Lambda request ID.](docs/architecture/architecture.png)](docs/architecture/architecture.svg)
+
+Where the member's identity is checked on the way to the data. Every hop verifies the member's token again; none trusts the one before it. Full-size SVG: [`docs/architecture/architecture.svg`](docs/architecture/architecture.svg).
+
 ## Layout
 
 | Path | Contents |
@@ -39,6 +45,7 @@ All member, plan and claims data is synthetic.
 | `backend/seed/` | Synthetic members, plans and claims |
 | `ui/` | Streamlit UI for trying the deployed agent |
 | `docs/design/` | Design notes ([backend](docs/design/backend.md)) |
+| `docs/architecture/` | Architecture diagram (SVG, and a PNG render) |
 
 ## Development
 
