@@ -220,3 +220,14 @@ def test_good_state_is_not_mutated() -> None:
     before = copy.deepcopy(s)
     assess_rmf.evaluate(s)
     assert s == before
+
+
+def test_ssc07_proof_redacts_subscription_and_tenant() -> None:
+    pytest.importorskip("msal")
+    pytest.importorskip("azure.identity")
+    import prove_ssc07
+
+    text = json.dumps({"id": f"/subscriptions/{SUB}/resourceGroups/rg", "issuer": f"https://login.microsoftonline.com/{TENANT}/v2.0"})
+    out = prove_ssc07.redact(text, TENANT)
+    assert SUB not in out and TENANT not in out
+    assert prove_ssc07.SUB_PLACEHOLDER in out and prove_ssc07.TENANT_PLACEHOLDER in out

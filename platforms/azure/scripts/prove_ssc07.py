@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -49,6 +50,16 @@ from smoke_m3 import query_backend_audit_lines
 PLATFORM_ROOT = Path(__file__).resolve().parent.parent
 REPO_ROOT = Path(__file__).resolve().parents[3]
 JOIN_TIMEOUT_SECONDS = 15 * 60
+SUB_PLACEHOLDER = "00000000-0000-0000-0000-000000000000"
+TENANT_PLACEHOLDER = "11111111-1111-1111-1111-111111111111"
+
+
+def redact(text: str, tenant_id: str) -> str:
+    """Replace subscription and tenant IDs before evidence is written; the repo is public."""
+    text = re.sub(r"(?i)(/subscriptions/)[0-9a-f-]{36}", rf"\g<1>{SUB_PLACEHOLDER}", text)
+    if tenant_id:
+        text = re.sub(re.escape(tenant_id), TENANT_PLACEHOLDER, text, flags=re.I)
+    return text
 GATEWAY_LOGS_CONTAINER = "insights-logs-gatewaylogs"
 MCP_LOGS_CONTAINER = "insights-logs-gatewaymcplogs"
 
@@ -560,16 +571,16 @@ def run_proof(outputs: dict[str, Any], rg: str) -> int:
         "total": len(checks),
         "members": oid_to_member,
     }
-    (out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    (out_dir / "config.json").write_text(
-        json.dumps(cfg, indent=2, default=str) + "\n", encoding="utf-8"
-    )
-    (out_dir / "checks.json").write_text(
-        json.dumps(checks, indent=2, default=str) + "\n", encoding="utf-8"
-    )
-    (out_dir / "join.json").write_text(
-        json.dumps(join_result, indent=2, default=str) + "\n", encoding="utf-8"
-    )
+    def write(name: str, obj: Any) -> None:
+        (out_dir / name).write_text(
+            redact(json.dumps(obj, indent=2, default=str), outputs.get("tenantId", "")) + "\n",
+            encoding="utf-8",
+        )
+
+    write("summary.json", summary)
+    write("config.json", cfg)
+    write("checks.json", checks)
+    write("join.json", join_result)
     print(f"\n{passed}/{len(checks)} passed; evidence written to {out_dir.relative_to(REPO_ROOT)}")
     return 0 if passed == len(checks) else 1
 

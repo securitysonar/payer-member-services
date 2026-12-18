@@ -9,8 +9,10 @@ in for a deterministic security control.
 Tokens stay in memory (or gitignored `.msal_cache/`) and are never written to
 evidence files; evidence records contain Entra `oid` and `uti` identifiers only.
 The Azure subscription ID (`00000000-0000-0000-0000-000000000000`) and Entra
-tenant ID (`11111111-1111-1111-1111-111111111111`) in `config.json` have been
-replaced with documentation placeholders; nothing else was changed.
+tenant ID (`11111111-1111-1111-1111-111111111111`) in `config.json` are
+replaced with documentation placeholders; nothing else was changed. The
+2026-12-17 run was redacted by hand; from 2026-12-18 the script redacts before
+writing.
 
 ## Evidence bundle structure
 
@@ -33,6 +35,7 @@ Each run folder `evidence/azure/ssc-07/<YYYY-MM-DDTHHMMSSZ>/` holds:
 | Run (UTC) | Result | Notes |
 |---|---|---|
 | `2026-12-17T165823Z` | **24/24** | Full 6-step SSC-07 & SSC-14 proof in `eastus2`: 24 immutable WORM APIM `GatewayLogs` records, 9/9 backend `ssc-07` lines joined on platform-assigned Function `InvocationId` (0 mismatches, 0 unjoined bypasses, 0 orphans), 6 upstream `401`/`403` refusals captured in WORM logs. |
+| `2026-12-18T173641Z` | **24/24** | Rerun on a fresh redeploy (new resource group, new Foundry account, hosted agent version 1), after the assessor rewrite. 9/9 backend lines joined on `InvocationId` (0 mismatches, 0 unjoined bypasses, 0 orphans, 0 timeouts), 6 upstream `401`/`403` refusals in WORM logs. |
 
 ## Live findings (Azure / Entra ID / APIM)
 
