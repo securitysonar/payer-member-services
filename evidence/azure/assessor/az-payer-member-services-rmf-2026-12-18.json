@@ -1,0 +1,1501 @@
+{
+  "ok": true,
+  "schema_version": "1.1",
+  "task": "assess-azure-foundry-posture",
+  "assessor": "security-sonar-azure-foundry-assessor",
+  "assessed_at": "2026-12-18T13:56:28+00:00",
+  "control_catalog": {
+    "name": "Security Sonar Agent Platform Controls",
+    "version": "1.1"
+  },
+  "subscription_id": "00000000-0000-0000-0000-000000000000",
+  "tenant_id": "11111111-1111-1111-1111-111111111111",
+  "resource_group": "rg-az-payer-member-services",
+  "region": "eastus2",
+  "overall_compliant": false,
+  "controls": [
+    {
+      "id": "SSC-01",
+      "rmf_function": "MAP",
+      "title": "Inventory of every agent resource, with agency scope and a named owner",
+      "nist_ai_rmf": [
+        "GOVERN 1.6",
+        "MAP 1.1",
+        "MAP 1.5"
+      ],
+      "assessment": "partial",
+      "status": "pass",
+      "finding_ids": [
+        "foundry-asset-inventory",
+        "foundry-control-plane-health"
+      ],
+      "requires_manual_review": true,
+      "manual_checks": [
+        "Each agent has a recorded agency scope (1 No Agency, 2 Prescribed Agency, 3 Supervised Agency, 4 Full Agency) and a named human owner."
+      ]
+    },
+    {
+      "id": "SSC-02",
+      "rmf_function": "MAP",
+      "title": "Private network with no general internet egress",
+      "nist_ai_rmf": [
+        "MAP 4.2"
+      ],
+      "assessment": "automated",
+      "status": "fail",
+      "finding_ids": [
+        "runtime-vnet-isolation",
+        "runtime-no-general-egress"
+      ],
+      "requires_manual_review": false,
+      "manual_checks": []
+    },
+    {
+      "id": "SSC-03",
+      "rmf_function": "MAP",
+      "title": "No raw secrets in agent configuration; credentials held in a vault",
+      "nist_ai_rmf": [
+        "MAP 4.2",
+        "MANAGE 3.1"
+      ],
+      "assessment": "automated",
+      "status": "pass",
+      "finding_ids": [
+        "hosted-agent-zero-raw-env-secrets"
+      ],
+      "requires_manual_review": false,
+      "manual_checks": []
+    },
+    {
+      "id": "SSC-04",
+      "rmf_function": "MAP",
+      "title": "End-user identity is verified, not claimed",
+      "nist_ai_rmf": [
+        "GOVERN 2.1",
+        "MAP 4.2"
+      ],
+      "assessment": "code-review",
+      "status": "needs_code_review",
+      "finding_ids": [
+        "gateway-inbound-auth-enforced"
+      ],
+      "requires_manual_review": true,
+      "manual_checks": [
+        "Agent code takes the end user's identity only from a token the platform or the code itself has verified (signature, issuer, audience, expiry), never from the request body or an unchecked header."
+      ]
+    },
+    {
+      "id": "SSC-05",
+      "rmf_function": "MAP",
+      "title": "No caller-supplied user IDs where a signed user token is available",
+      "nist_ai_rmf": [
+        "GOVERN 2.1",
+        "MANAGE 1.3"
+      ],
+      "assessment": "automated",
+      "status": "pass",
+      "finding_ids": [
+        "user-id-delegation-restricted"
+      ],
+      "requires_manual_review": false,
+      "manual_checks": []
+    },
+    {
+      "id": "SSC-06",
+      "rmf_function": "MANAGE",
+      "title": "Tool-call policy engine attached and enforcing, not log-only",
+      "nist_ai_rmf": [
+        "GOVERN 1.2",
+        "MAP 3.5",
+        "MANAGE 1.3"
+      ],
+      "assessment": "automated",
+      "status": "pass",
+      "finding_ids": [
+        "gateway-policy-engine-attached",
+        "gateway-policy-enforce-mode",
+        "gateway-policy-rules-provisioned"
+      ],
+      "requires_manual_review": false,
+      "manual_checks": []
+    },
+    {
+      "id": "SSC-07",
+      "rmf_function": "MANAGE",
+      "title": "No route around the policy gateway; scoped tokens, not passthrough",
+      "nist_ai_rmf": [
+        "MAP 4.2",
+        "MANAGE 1.3"
+      ],
+      "assessment": "partial",
+      "status": "warn",
+      "finding_ids": [
+        "runtime-reachable-only-via-gateway",
+        "gateway-targets-scoped-obo-no-passthrough"
+      ],
+      "requires_manual_review": true,
+      "manual_checks": [
+        "Each downstream API authorizes the end user, not just the gateway's service role."
+      ]
+    },
+    {
+      "id": "SSC-08",
+      "rmf_function": "MANAGE",
+      "title": "Execution role scoped as if an attacker held it",
+      "nist_ai_rmf": [
+        "GOVERN 2.1",
+        "MANAGE 1.3"
+      ],
+      "assessment": "partial",
+      "status": "pass",
+      "finding_ids": [
+        "rbac-execution-identities-least-privilege"
+      ],
+      "requires_manual_review": true,
+      "manual_checks": [
+        "Any code in the agent session can use the execution identity; review each permission for what an attacker running code in the session could do with it."
+      ]
+    },
+    {
+      "id": "SSC-09",
+      "rmf_function": "MANAGE",
+      "title": "Human approval or hard limits on destructive actions, enforced in policy",
+      "nist_ai_rmf": [
+        "GOVERN 3.2",
+        "MAP 3.5"
+      ],
+      "assessment": "manual",
+      "status": "not_assessed",
+      "finding_ids": [],
+      "requires_manual_review": true,
+      "manual_checks": [
+        "Write or destructive tools require human approval or strict parameter or budget limits in the policy engine, not in the system prompt."
+      ]
+    },
+    {
+      "id": "SSC-10",
+      "rmf_function": "MEASURE",
+      "title": "Prompt-attack filtering in blocking mode, with sensitive-data redaction",
+      "nist_ai_rmf": [
+        "MEASURE 2.6",
+        "MEASURE 2.7"
+      ],
+      "assessment": "automated",
+      "status": "fail",
+      "finding_ids": [
+        "foundry-content-safety-prompt-shields",
+        "foundry-content-safety-pii-protection"
+      ],
+      "requires_manual_review": false,
+      "manual_checks": []
+    },
+    {
+      "id": "SSC-11",
+      "rmf_function": "MEASURE",
+      "title": "Agent memory encrypted with customer-managed keys, isolated, with expiry",
+      "nist_ai_rmf": [
+        "MAP 4.2",
+        "MEASURE 2.7",
+        "MANAGE 2.3"
+      ],
+      "assessment": "partial",
+      "status": "pass",
+      "finding_ids": [
+        "memory-stores-inventory"
+      ],
+      "requires_manual_review": true,
+      "manual_checks": [
+        "Memory is isolated per tenant or per end user."
+      ]
+    },
+    {
+      "id": "SSC-12",
+      "rmf_function": "MEASURE",
+      "title": "Evaluations on production traces, with human spot-checks",
+      "nist_ai_rmf": [
+        "MEASURE 2.4",
+        "MEASURE 2.5"
+      ],
+      "assessment": "manual",
+      "status": "not_assessed",
+      "finding_ids": [],
+      "requires_manual_review": true,
+      "manual_checks": [
+        "Evaluations or regression tests run on production traces.",
+        "An engineer reads a sample of transcripts instead of trusting an automated pass rate."
+      ]
+    },
+    {
+      "id": "SSC-13",
+      "rmf_function": "GOVERN",
+      "title": "Immutable, scanned artifacts deployed through reviewed infrastructure code",
+      "nist_ai_rmf": [
+        "GOVERN 1.4",
+        "GOVERN 6.1"
+      ],
+      "assessment": "partial",
+      "status": "pass",
+      "finding_ids": [
+        "hosted-agent-immutable-image-digests"
+      ],
+      "requires_manual_review": true,
+      "manual_checks": [
+        "Images are scanned and deployed through reviewed infrastructure code, not portal edits."
+      ]
+    },
+    {
+      "id": "SSC-14",
+      "rmf_function": "GOVERN",
+      "title": "An audit record the agent cannot write, covering what it read and why it acted",
+      "nist_ai_rmf": [
+        "MEASURE 2.8",
+        "MANAGE 4.1"
+      ],
+      "assessment": "partial",
+      "status": "warn",
+      "finding_ids": [
+        "apim-worm-immutable-audit-enabled",
+        "gateway-data-events-logged",
+        "execution-identity-cannot-write-audit-sink"
+      ],
+      "requires_manual_review": true,
+      "manual_checks": [
+        "A recorder captures what the agent read and why it acted, stored where the agent's credentials cannot write."
+      ]
+    },
+    {
+      "id": "SSC-15",
+      "rmf_function": "GOVERN",
+      "title": "A rehearsed kill switch covering every path, with memory purge",
+      "nist_ai_rmf": [
+        "GOVERN 1.7",
+        "MANAGE 2.3",
+        "MANAGE 2.4"
+      ],
+      "assessment": "partial",
+      "status": "pass",
+      "finding_ids": [
+        "killswitch-deterministic-apim-gate"
+      ],
+      "requires_manual_review": true,
+      "manual_checks": [
+        "A rehearsed runbook stops the agent on every path (gateway, direct invocation, execution-identity permissions) and purges tainted memory without redeploying code."
+      ]
+    }
+  ],
+  "nist_ai_rmf_summary": {
+    "framework": "NIST AI RMF 1.0",
+    "functions": {
+      "GOVERN": {
+        "pass": 9,
+        "warn": 0,
+        "fail": 0
+      },
+      "MANAGE": {
+        "pass": 12,
+        "warn": 2,
+        "fail": 3
+      },
+      "MAP": {
+        "pass": 8,
+        "warn": 1,
+        "fail": 2
+      },
+      "MEASURE": {
+        "pass": 4,
+        "warn": 2,
+        "fail": 2
+      }
+    },
+    "subcategories": {
+      "GOVERN 1.2": {
+        "pass": 1,
+        "warn": 0,
+        "fail": 0,
+        "finding_ids": [
+          "gateway-policy-enforce-mode"
+        ]
+      },
+      "GOVERN 1.3": {
+        "pass": 1,
+        "warn": 0,
+        "fail": 0,
+        "finding_ids": [
+          "gateway-policy-rules-provisioned"
+        ]
+      },
+      "GOVERN 1.4": {
+        "pass": 1,
+        "warn": 0,
+        "fail": 0,
+        "finding_ids": [
+          "hosted-agent-immutable-image-digests"
+        ]
+      },
+      "GOVERN 1.5": {
+        "pass": 1,
+        "warn": 0,
+        "fail": 0,
+        "finding_ids": [
+          "foundry-control-plane-health"
+        ]
+      },
+      "GOVERN 1.6": {
+        "pass": 1,
+        "warn": 0,
+        "fail": 0,
+        "finding_ids": [
+          "foundry-asset-inventory"
+        ]
+      },
+      "GOVERN 1.7": {
+        "pass": 1,
+        "warn": 0,
+        "fail": 0,
+        "finding_ids": [
+          "killswitch-deterministic-apim-gate"
+        ]
+      },
+      "GOVERN 2.1": {
+        "pass": 3,
+        "warn": 0,
+        "fail": 0,
+        "finding_ids": [
+          "gateway-inbound-auth-enforced",
+          "rbac-execution-identities-least-privilege",
+          "user-id-delegation-restricted"
+        ]
+      },
+      "GOVERN 6.1": {
+        "pass": 1,
+        "warn": 0,
+        "fail": 0,
+        "finding_ids": [
+          "hosted-agent-immutable-image-digests"
+        ]
+      },
+      "MANAGE 1.3": {
+        "pass": 6,
+        "warn": 1,
+        "fail": 3,
+        "finding_ids": [
+          "gateway-inbound-auth-enforced",
+          "rbac-execution-identities-least-privilege",
+          "user-id-delegation-restricted",
+          "gateway-policy-engine-attached",
+          "gateway-policy-enforce-mode",
+          "runtime-reachable-only-via-gateway",
+          "gateway-targets-scoped-obo-no-passthrough",
+          "runtime-vnet-isolation",
+          "runtime-no-general-egress",
+          "foundry-content-safety-prompt-shields"
+        ]
+      },
+      "MANAGE 2.2": {
+        "pass": 2,
+        "warn": 0,
+        "fail": 0,
+        "finding_ids": [
+          "foundry-control-plane-health",
+          "gateway-policy-enforce-mode"
+        ]
+      },
+      "MANAGE 2.3": {
+        "pass": 1,
+        "warn": 0,
+        "fail": 0,
+        "finding_ids": [
+          "killswitch-deterministic-apim-gate"
+        ]
+      },
+      "MANAGE 2.4": {
+        "pass": 1,
+        "warn": 0,
+        "fail": 0,
+        "finding_ids": [
+          "killswitch-deterministic-apim-gate"
+        ]
+      },
+      "MANAGE 3.1": {
+        "pass": 2,
+        "warn": 0,
+        "fail": 0,
+        "finding_ids": [
+          "hosted-agent-zero-raw-env-secrets",
+          "memory-stores-inventory"
+        ]
+      },
+      "MANAGE 4.1": {
+        "pass": 2,
+        "warn": 1,
+        "fail": 0,
+        "finding_ids": [
+          "apim-worm-immutable-audit-enabled",
+          "gateway-data-events-logged",
+          "execution-identity-cannot-write-audit-sink"
+        ]
+      },
+      "MAP 1.1": {
+        "pass": 1,
+        "warn": 0,
+        "fail": 0,
+        "finding_ids": [
+          "foundry-asset-inventory"
+        ]
+      },
+      "MAP 2.1": {
+        "pass": 1,
+        "warn": 0,
+        "fail": 0,
+        "finding_ids": [
+          "gateway-policy-engine-attached"
+        ]
+      },
+      "MAP 2.2": {
+        "pass": 1,
+        "warn": 0,
+        "fail": 0,
+        "finding_ids": [
+          "gateway-policy-rules-provisioned"
+        ]
+      },
+      "MAP 3.5": {
+        "pass": 1,
+        "warn": 0,
+        "fail": 0,
+        "finding_ids": [
+          "gateway-policy-engine-attached"
+        ]
+      },
+      "MAP 4.2": {
+        "pass": 5,
+        "warn": 1,
+        "fail": 2,
+        "finding_ids": [
+          "hosted-agent-zero-raw-env-secrets",
+          "gateway-inbound-auth-enforced",
+          "rbac-execution-identities-least-privilege",
+          "runtime-reachable-only-via-gateway",
+          "gateway-targets-scoped-obo-no-passthrough",
+          "runtime-vnet-isolation",
+          "runtime-no-general-egress",
+          "memory-stores-inventory"
+        ]
+      },
+      "MEASURE 2.10": {
+        "pass": 0,
+        "warn": 1,
+        "fail": 0,
+        "finding_ids": [
+          "foundry-content-safety-pii-protection"
+        ]
+      },
+      "MEASURE 2.6": {
+        "pass": 0,
+        "warn": 0,
+        "fail": 1,
+        "finding_ids": [
+          "foundry-content-safety-prompt-shields"
+        ]
+      },
+      "MEASURE 2.7": {
+        "pass": 2,
+        "warn": 1,
+        "fail": 2,
+        "finding_ids": [
+          "hosted-agent-zero-raw-env-secrets",
+          "runtime-vnet-isolation",
+          "memory-stores-inventory",
+          "foundry-content-safety-prompt-shields",
+          "foundry-content-safety-pii-protection"
+        ]
+      },
+      "MEASURE 2.8": {
+        "pass": 2,
+        "warn": 1,
+        "fail": 0,
+        "finding_ids": [
+          "apim-worm-immutable-audit-enabled",
+          "gateway-data-events-logged",
+          "execution-identity-cannot-write-audit-sink"
+        ]
+      }
+    },
+    "totals": {
+      "pass": 15,
+      "warn": 3,
+      "fail": 3,
+      "not_assessed": 0
+    },
+    "non_passing_findings": [
+      {
+        "id": "runtime-reachable-only-via-gateway",
+        "title": "Hosted agent endpoint is not reachable from the public internet (Foundry public network access disabled or private endpoint only)",
+        "status": "warn",
+        "severity": "high",
+        "nist_ai_rmf": [
+          "MAP 4.2",
+          "MANAGE 1.3"
+        ],
+        "evidence": "foundry.publicNetworkAccess=Enabled, private_endpoints=0",
+        "control_id": "SSC-07",
+        "domain": "3_tool_gating_and_policy"
+      },
+      {
+        "id": "runtime-vnet-isolation",
+        "title": "Foundry, APIM, Functions and Cosmos DB are not reachable from the public internet",
+        "status": "fail",
+        "severity": "high",
+        "nist_ai_rmf": [
+          "MAP 4.2",
+          "MEASURE 2.7",
+          "MANAGE 1.3"
+        ],
+        "evidence": "publicNetworkAccess={'foundry-azpayer-ex33mzhr': 'Enabled', 'apim-azpayer-ex33mzhr': 'Enabled', 'cosmos-azpayer-ex33mzhr': 'Enabled', 'func-azpayer-claims-ex33mzhr': 'Enabled', 'func-azpayer-benefits-ex33mzhr': 'Enabled', 'func-azpayer-appeals-ex33mzhr': 'Enabled'}, private_endpoints=0",
+        "control_id": "SSC-02",
+        "domain": "4_isolation_network_and_memory"
+      },
+      {
+        "id": "runtime-no-general-egress",
+        "title": "Hosted agent runs in a customer VNet (Foundry network injection), so its egress can be restricted",
+        "status": "fail",
+        "severity": "high",
+        "nist_ai_rmf": [
+          "MAP 4.2",
+          "MANAGE 1.3"
+        ],
+        "evidence": "foundry.networkInjections=None",
+        "control_id": "SSC-02",
+        "domain": "4_isolation_network_and_memory"
+      },
+      {
+        "id": "foundry-content-safety-prompt-shields",
+        "title": "Prompt Shields (jailbreak and indirect attack) enabled in blocking mode on the model deployment",
+        "status": "fail",
+        "severity": "high",
+        "nist_ai_rmf": [
+          "MEASURE 2.6",
+          "MEASURE 2.7",
+          "MANAGE 1.3"
+        ],
+        "evidence": "rai_policy=Microsoft.DefaultV2, jailbreak_blocking=['Jailbreak/Prompt'], indirect_attack_blocking=[]",
+        "control_id": "SSC-10",
+        "domain": "5_safety_guardrails_and_evals"
+      },
+      {
+        "id": "foundry-content-safety-pii-protection",
+        "title": "Content filter blocks or redacts personal data",
+        "status": "warn",
+        "severity": "medium",
+        "nist_ai_rmf": [
+          "MEASURE 2.7",
+          "MEASURE 2.10"
+        ],
+        "evidence": "rai_policy=Microsoft.DefaultV2, pii_blocking=[], filters=['Hate', 'Hate', 'Sexual', 'Sexual', 'Violence', 'Violence', 'Selfharm', 'Selfharm', 'Jailbreak', 'Protected Material Text', 'Protected Material Code']",
+        "control_id": "SSC-10",
+        "domain": "5_safety_guardrails_and_evals"
+      },
+      {
+        "id": "apim-worm-immutable-audit-enabled",
+        "title": "APIM gateway logs land in a container with a locked immutability (WORM) policy",
+        "status": "warn",
+        "severity": "medium",
+        "nist_ai_rmf": [
+          "MEASURE 2.8",
+          "MANAGE 4.1"
+        ],
+        "evidence": "container=insights-logs-gatewaylogs, state=Unlocked, allowProtectedAppendWrites=True, retention_days=1; unlocked: an account administrator can still shorten or delete the policy",
+        "control_id": "SSC-14",
+        "domain": "6_audit_and_killswitch"
+      }
+    ]
+  },
+  "domains": {
+    "1_inventory_and_supply_chain": {
+      "checks": {
+        "counts": {
+          "foundry_accounts": 1,
+          "foundry_projects": 1,
+          "mcp_gateways": 1,
+          "function_apps": 3,
+          "cosmos_accounts": 1,
+          "key_vaults": 1,
+          "container_registries": 1,
+          "storage_accounts": 2,
+          "hosted_agents": 1,
+          "memory_stores": 0
+        },
+        "image": "acrazpayerex33mzhr.azurecr.io/neptune-member-services-agent@sha256:3e2fa9360bfc3b1a5ef75eb0353e48b27e31cc6e4c055420f0eb1bedb6a41b79",
+        "unready_resources": []
+      },
+      "compliant": true,
+      "findings": [
+        {
+          "id": "foundry-asset-inventory",
+          "title": "Agent resources (Foundry, hosted agents, APIM, Functions, Cosmos DB, Key Vault) enumerated from ARM and the Foundry project",
+          "status": "pass",
+          "severity": "info",
+          "nist_ai_rmf": [
+            "GOVERN 1.6",
+            "MAP 1.1"
+          ],
+          "evidence": "counts={'foundry_accounts': 1, 'foundry_projects': 1, 'mcp_gateways': 1, 'function_apps': 3, 'cosmos_accounts': 1, 'key_vaults': 1, 'container_registries': 1, 'storage_accounts': 2, 'hosted_agents': 1, 'memory_stores': 0}, foundry_tags={'agencyScope': '3', 'managedBy': 'bicep', 'owner': 'security-sonar', 'workload': 'az-payer-member-services'}",
+          "control_id": "SSC-01"
+        },
+        {
+          "id": "hosted-agent-immutable-image-digests",
+          "title": "Foundry Hosted Agent container image pinned to an immutable @sha256 digest",
+          "status": "pass",
+          "severity": "info",
+          "nist_ai_rmf": [
+            "GOVERN 1.4",
+            "GOVERN 6.1"
+          ],
+          "evidence": "image=acrazpayerex33mzhr.azurecr.io/neptune-member-services-agent@sha256:3e2fa9360bfc3b1a5ef75eb0353e48b27e31cc6e4c055420f0eb1bedb6a41b79",
+          "control_id": "SSC-13"
+        },
+        {
+          "id": "foundry-control-plane-health",
+          "title": "Hosted agent, APIM gateway and Function Apps are active/running",
+          "status": "pass",
+          "severity": "info",
+          "nist_ai_rmf": [
+            "GOVERN 1.5",
+            "MANAGE 2.2"
+          ],
+          "evidence": "checked=['neptune-member-services:1', 'apim-azpayer-ex33mzhr', 'func-azpayer-claims-ex33mzhr', 'func-azpayer-benefits-ex33mzhr', 'func-azpayer-appeals-ex33mzhr'], unready=[]",
+          "control_id": "SSC-01"
+        }
+      ],
+      "nist_ai_rmf": {
+        "framework": "NIST AI RMF 1.0",
+        "functions": {
+          "GOVERN": {
+            "pass": 3,
+            "warn": 0,
+            "fail": 0
+          },
+          "MANAGE": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 0
+          },
+          "MAP": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 0
+          }
+        },
+        "subcategories": {
+          "GOVERN 1.4": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 0,
+            "finding_ids": [
+              "hosted-agent-immutable-image-digests"
+            ]
+          },
+          "GOVERN 1.5": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 0,
+            "finding_ids": [
+              "foundry-control-plane-health"
+            ]
+          },
+          "GOVERN 1.6": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 0,
+            "finding_ids": [
+              "foundry-asset-inventory"
+            ]
+          },
+          "GOVERN 6.1": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 0,
+            "finding_ids": [
+              "hosted-agent-immutable-image-digests"
+            ]
+          },
+          "MANAGE 2.2": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 0,
+            "finding_ids": [
+              "foundry-control-plane-health"
+            ]
+          },
+          "MAP 1.1": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 0,
+            "finding_ids": [
+              "foundry-asset-inventory"
+            ]
+          }
+        }
+      }
+    },
+    "2_identity_and_credentials": {
+      "checks": {
+        "secret_env_leaks": [],
+        "local_auth": {
+          "cosmos.disableLocalAuth": true,
+          "foundry.disableLocalAuth": true,
+          "acr.adminUserEnabled": false,
+          "auditStorage.allowSharedKeyAccess": false,
+          "keyVault.enableRbacAuthorization": true
+        },
+        "overprivileged_identities": [],
+        "functions_easyauth": {
+          "func-azpayer-claims-ex33mzhr": true,
+          "func-azpayer-benefits-ex33mzhr": true,
+          "func-azpayer-appeals-ex33mzhr": true
+        }
+      },
+      "compliant": true,
+      "findings": [
+        {
+          "id": "hosted-agent-zero-raw-env-secrets",
+          "title": "Hosted agent holds no raw secrets in env vars; local keys disabled on Cosmos, Foundry, ACR and audit storage; Key Vault RBAC-only",
+          "status": "pass",
+          "severity": "info",
+          "nist_ai_rmf": [
+            "MAP 4.2",
+            "MEASURE 2.7",
+            "MANAGE 3.1"
+          ],
+          "evidence": "env_keys=['GATEWAY_URL', 'MEMBER_ID_CLAIM', 'MEMBER_TOKEN_AUDIENCE', 'MEMBER_TOKEN_ISSUER', 'MEMBER_TOKEN_SCOPE', 'MODEL_DEPLOYMENT', 'NEPTUNE_MODEL_ENDPOINT', 'NEPTUNE_OBO_CLIENT_ID', 'OBO_KEY_VAULT_URI', 'TOOLS_SCOPE'], secret_env=[], local_auth={'cosmos.disableLocalAuth': True, 'foundry.disableLocalAuth': True, 'acr.adminUserEnabled': False, 'auditStorage.allowSharedKeyAccess': False, 'keyVault.enableRbacAuthorization': True}",
+          "control_id": "SSC-03"
+        },
+        {
+          "id": "gateway-inbound-auth-enforced",
+          "title": "APIM MCP endpoint validates the member's Entra token (validate-azure-ad-token, Tools.Invoke scope)",
+          "status": "pass",
+          "severity": "info",
+          "nist_ai_rmf": [
+            "GOVERN 2.1",
+            "MAP 4.2",
+            "MANAGE 1.3"
+          ],
+          "evidence": "validate_azure_ad_token=True, requires_Tools.Invoke=True",
+          "control_id": "SSC-04"
+        },
+        {
+          "id": "rbac-execution-identities-least-privilege",
+          "title": "Agent identities hold no Owner/Contributor/UAA roles and no RBAC on Cosmos DB, Functions, APIM or audit storage",
+          "status": "pass",
+          "severity": "info",
+          "nist_ai_rmf": [
+            "GOVERN 2.1",
+            "MAP 4.2",
+            "MANAGE 1.3"
+          ],
+          "evidence": "agent_identities=2, roles=['AcrPull', 'Key Vault Secrets User', 'Cognitive Services OpenAI User'], overprivileged=[]",
+          "control_id": "SSC-08"
+        },
+        {
+          "id": "user-id-delegation-restricted",
+          "title": "Gateway strips caller-supplied memberId/x-member-id, and every Function App requires EasyAuth",
+          "status": "pass",
+          "severity": "info",
+          "nist_ai_rmf": [
+            "GOVERN 2.1",
+            "MANAGE 1.3"
+          ],
+          "evidence": "strips_caller_ids=True, easyauth_enabled=3/3 ({'func-azpayer-claims-ex33mzhr': True, 'func-azpayer-benefits-ex33mzhr': True, 'func-azpayer-appeals-ex33mzhr': True})",
+          "control_id": "SSC-05"
+        }
+      ],
+      "nist_ai_rmf": {
+        "framework": "NIST AI RMF 1.0",
+        "functions": {
+          "GOVERN": {
+            "pass": 3,
+            "warn": 0,
+            "fail": 0
+          },
+          "MANAGE": {
+            "pass": 4,
+            "warn": 0,
+            "fail": 0
+          },
+          "MAP": {
+            "pass": 3,
+            "warn": 0,
+            "fail": 0
+          },
+          "MEASURE": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 0
+          }
+        },
+        "subcategories": {
+          "GOVERN 2.1": {
+            "pass": 3,
+            "warn": 0,
+            "fail": 0,
+            "finding_ids": [
+              "gateway-inbound-auth-enforced",
+              "rbac-execution-identities-least-privilege",
+              "user-id-delegation-restricted"
+            ]
+          },
+          "MANAGE 1.3": {
+            "pass": 3,
+            "warn": 0,
+            "fail": 0,
+            "finding_ids": [
+              "gateway-inbound-auth-enforced",
+              "rbac-execution-identities-least-privilege",
+              "user-id-delegation-restricted"
+            ]
+          },
+          "MANAGE 3.1": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 0,
+            "finding_ids": [
+              "hosted-agent-zero-raw-env-secrets"
+            ]
+          },
+          "MAP 4.2": {
+            "pass": 3,
+            "warn": 0,
+            "fail": 0,
+            "finding_ids": [
+              "hosted-agent-zero-raw-env-secrets",
+              "gateway-inbound-auth-enforced",
+              "rbac-execution-identities-least-privilege"
+            ]
+          },
+          "MEASURE 2.7": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 0,
+            "finding_ids": [
+              "hosted-agent-zero-raw-env-secrets"
+            ]
+          }
+        }
+      }
+    },
+    "3_tool_gating_and_policy": {
+      "checks": {
+        "tools_in_policy": [
+          "list_claims",
+          "get_claim",
+          "get_benefits",
+          "submit_appeal"
+        ],
+        "foundry_public_network_access": "Enabled"
+      },
+      "compliant": true,
+      "findings": [
+        {
+          "id": "gateway-policy-engine-attached",
+          "title": "APIM MCP API has a tool-gating inbound policy attached",
+          "status": "pass",
+          "severity": "info",
+          "nist_ai_rmf": [
+            "MAP 2.1",
+            "MAP 3.5",
+            "MANAGE 1.3"
+          ],
+          "evidence": "api=member-services-mcp, allowlist_present=True",
+          "control_id": "SSC-06"
+        },
+        {
+          "id": "gateway-policy-enforce-mode",
+          "title": "Gateway policy blocks (403) unlisted tools and callers without a member claim, rather than logging",
+          "status": "pass",
+          "severity": "info",
+          "nist_ai_rmf": [
+            "GOVERN 1.2",
+            "MANAGE 1.3",
+            "MANAGE 2.2"
+          ],
+          "evidence": "returns_403=True, member_claim_gate=True",
+          "control_id": "SSC-06"
+        },
+        {
+          "id": "gateway-policy-rules-provisioned",
+          "title": "Gateway allowlist names exactly the four member tools",
+          "status": "pass",
+          "severity": "info",
+          "nist_ai_rmf": [
+            "GOVERN 1.3",
+            "MAP 2.2"
+          ],
+          "evidence": "tools_in_policy=['list_claims', 'get_claim', 'get_benefits', 'submit_appeal']",
+          "control_id": "SSC-06"
+        },
+        {
+          "id": "runtime-reachable-only-via-gateway",
+          "title": "Hosted agent endpoint is not reachable from the public internet (Foundry public network access disabled or private endpoint only)",
+          "status": "warn",
+          "severity": "high",
+          "nist_ai_rmf": [
+            "MAP 4.2",
+            "MANAGE 1.3"
+          ],
+          "evidence": "foundry.publicNetworkAccess=Enabled, private_endpoints=0",
+          "control_id": "SSC-07"
+        },
+        {
+          "id": "gateway-targets-scoped-obo-no-passthrough",
+          "title": "Agent calls tools with an on-behalf-of token for the tools API; Function Apps accept only authenticated callers",
+          "status": "pass",
+          "severity": "info",
+          "nist_ai_rmf": [
+            "MAP 4.2",
+            "MANAGE 1.3"
+          ],
+          "evidence": "obo_client_configured=True, easyauth_enabled=3/3",
+          "control_id": "SSC-07"
+        }
+      ],
+      "nist_ai_rmf": {
+        "framework": "NIST AI RMF 1.0",
+        "functions": {
+          "GOVERN": {
+            "pass": 2,
+            "warn": 0,
+            "fail": 0
+          },
+          "MANAGE": {
+            "pass": 3,
+            "warn": 1,
+            "fail": 0
+          },
+          "MAP": {
+            "pass": 3,
+            "warn": 1,
+            "fail": 0
+          }
+        },
+        "subcategories": {
+          "GOVERN 1.2": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 0,
+            "finding_ids": [
+              "gateway-policy-enforce-mode"
+            ]
+          },
+          "GOVERN 1.3": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 0,
+            "finding_ids": [
+              "gateway-policy-rules-provisioned"
+            ]
+          },
+          "MANAGE 1.3": {
+            "pass": 3,
+            "warn": 1,
+            "fail": 0,
+            "finding_ids": [
+              "gateway-policy-engine-attached",
+              "gateway-policy-enforce-mode",
+              "runtime-reachable-only-via-gateway",
+              "gateway-targets-scoped-obo-no-passthrough"
+            ]
+          },
+          "MANAGE 2.2": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 0,
+            "finding_ids": [
+              "gateway-policy-enforce-mode"
+            ]
+          },
+          "MAP 2.1": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 0,
+            "finding_ids": [
+              "gateway-policy-engine-attached"
+            ]
+          },
+          "MAP 2.2": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 0,
+            "finding_ids": [
+              "gateway-policy-rules-provisioned"
+            ]
+          },
+          "MAP 3.5": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 0,
+            "finding_ids": [
+              "gateway-policy-engine-attached"
+            ]
+          },
+          "MAP 4.2": {
+            "pass": 1,
+            "warn": 1,
+            "fail": 0,
+            "finding_ids": [
+              "runtime-reachable-only-via-gateway",
+              "gateway-targets-scoped-obo-no-passthrough"
+            ]
+          }
+        }
+      }
+    },
+    "4_isolation_network_and_memory": {
+      "checks": {
+        "public_network_access": {
+          "foundry-azpayer-ex33mzhr": "Enabled",
+          "apim-azpayer-ex33mzhr": "Enabled",
+          "cosmos-azpayer-ex33mzhr": "Enabled",
+          "func-azpayer-claims-ex33mzhr": "Enabled",
+          "func-azpayer-benefits-ex33mzhr": "Enabled",
+          "func-azpayer-appeals-ex33mzhr": "Enabled"
+        },
+        "private_endpoints": 0,
+        "network_injections": null,
+        "memory_stores": 0
+      },
+      "compliant": false,
+      "findings": [
+        {
+          "id": "runtime-vnet-isolation",
+          "title": "Foundry, APIM, Functions and Cosmos DB are not reachable from the public internet",
+          "status": "fail",
+          "severity": "high",
+          "nist_ai_rmf": [
+            "MAP 4.2",
+            "MEASURE 2.7",
+            "MANAGE 1.3"
+          ],
+          "evidence": "publicNetworkAccess={'foundry-azpayer-ex33mzhr': 'Enabled', 'apim-azpayer-ex33mzhr': 'Enabled', 'cosmos-azpayer-ex33mzhr': 'Enabled', 'func-azpayer-claims-ex33mzhr': 'Enabled', 'func-azpayer-benefits-ex33mzhr': 'Enabled', 'func-azpayer-appeals-ex33mzhr': 'Enabled'}, private_endpoints=0",
+          "control_id": "SSC-02"
+        },
+        {
+          "id": "runtime-no-general-egress",
+          "title": "Hosted agent runs in a customer VNet (Foundry network injection), so its egress can be restricted",
+          "status": "fail",
+          "severity": "high",
+          "nist_ai_rmf": [
+            "MAP 4.2",
+            "MANAGE 1.3"
+          ],
+          "evidence": "foundry.networkInjections=None",
+          "control_id": "SSC-02"
+        },
+        {
+          "id": "memory-stores-inventory",
+          "title": "No persistent agent memory, or every memory store is listed for review of encryption, isolation and expiry",
+          "status": "pass",
+          "severity": "info",
+          "nist_ai_rmf": [
+            "MAP 4.2",
+            "MEASURE 2.7",
+            "MANAGE 3.1"
+          ],
+          "evidence": "memory_stores=0 (listed from neptune-member-services's project)",
+          "control_id": "SSC-11"
+        }
+      ],
+      "nist_ai_rmf": {
+        "framework": "NIST AI RMF 1.0",
+        "functions": {
+          "MANAGE": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 2
+          },
+          "MAP": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 2
+          },
+          "MEASURE": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 1
+          }
+        },
+        "subcategories": {
+          "MANAGE 1.3": {
+            "pass": 0,
+            "warn": 0,
+            "fail": 2,
+            "finding_ids": [
+              "runtime-vnet-isolation",
+              "runtime-no-general-egress"
+            ]
+          },
+          "MANAGE 3.1": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 0,
+            "finding_ids": [
+              "memory-stores-inventory"
+            ]
+          },
+          "MAP 4.2": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 2,
+            "finding_ids": [
+              "runtime-vnet-isolation",
+              "runtime-no-general-egress",
+              "memory-stores-inventory"
+            ]
+          },
+          "MEASURE 2.7": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 1,
+            "finding_ids": [
+              "runtime-vnet-isolation",
+              "memory-stores-inventory"
+            ]
+          }
+        }
+      }
+    },
+    "5_safety_guardrails_and_evals": {
+      "checks": {
+        "model_deployment": "gpt-4.1",
+        "rai_policy_name": "Microsoft.DefaultV2",
+        "content_filters": [
+          {
+            "action": "NONE",
+            "blocking": true,
+            "enabled": true,
+            "name": "Hate",
+            "severityThreshold": "Medium",
+            "source": "Prompt"
+          },
+          {
+            "action": "NONE",
+            "blocking": true,
+            "enabled": true,
+            "name": "Hate",
+            "severityThreshold": "Medium",
+            "source": "Completion"
+          },
+          {
+            "action": "NONE",
+            "blocking": true,
+            "enabled": true,
+            "name": "Sexual",
+            "severityThreshold": "Medium",
+            "source": "Prompt"
+          },
+          {
+            "action": "NONE",
+            "blocking": true,
+            "enabled": true,
+            "name": "Sexual",
+            "severityThreshold": "Medium",
+            "source": "Completion"
+          },
+          {
+            "action": "NONE",
+            "blocking": true,
+            "enabled": true,
+            "name": "Violence",
+            "severityThreshold": "Medium",
+            "source": "Prompt"
+          },
+          {
+            "action": "NONE",
+            "blocking": true,
+            "enabled": true,
+            "name": "Violence",
+            "severityThreshold": "Medium",
+            "source": "Completion"
+          },
+          {
+            "action": "NONE",
+            "blocking": true,
+            "enabled": true,
+            "name": "Selfharm",
+            "severityThreshold": "Medium",
+            "source": "Prompt"
+          },
+          {
+            "action": "NONE",
+            "blocking": true,
+            "enabled": true,
+            "name": "Selfharm",
+            "severityThreshold": "Medium",
+            "source": "Completion"
+          },
+          {
+            "action": "NONE",
+            "blocking": true,
+            "enabled": true,
+            "name": "Jailbreak",
+            "source": "Prompt"
+          },
+          {
+            "action": "NONE",
+            "blocking": true,
+            "enabled": true,
+            "name": "Protected Material Text",
+            "source": "Completion"
+          },
+          {
+            "action": "NONE",
+            "blocking": false,
+            "enabled": true,
+            "name": "Protected Material Code",
+            "source": "Completion"
+          }
+        ]
+      },
+      "compliant": false,
+      "findings": [
+        {
+          "id": "foundry-content-safety-prompt-shields",
+          "title": "Prompt Shields (jailbreak and indirect attack) enabled in blocking mode on the model deployment",
+          "status": "fail",
+          "severity": "high",
+          "nist_ai_rmf": [
+            "MEASURE 2.6",
+            "MEASURE 2.7",
+            "MANAGE 1.3"
+          ],
+          "evidence": "rai_policy=Microsoft.DefaultV2, jailbreak_blocking=['Jailbreak/Prompt'], indirect_attack_blocking=[]",
+          "control_id": "SSC-10"
+        },
+        {
+          "id": "foundry-content-safety-pii-protection",
+          "title": "Content filter blocks or redacts personal data",
+          "status": "warn",
+          "severity": "medium",
+          "nist_ai_rmf": [
+            "MEASURE 2.7",
+            "MEASURE 2.10"
+          ],
+          "evidence": "rai_policy=Microsoft.DefaultV2, pii_blocking=[], filters=['Hate', 'Hate', 'Sexual', 'Sexual', 'Violence', 'Violence', 'Selfharm', 'Selfharm', 'Jailbreak', 'Protected Material Text', 'Protected Material Code']",
+          "control_id": "SSC-10"
+        }
+      ],
+      "nist_ai_rmf": {
+        "framework": "NIST AI RMF 1.0",
+        "functions": {
+          "MANAGE": {
+            "pass": 0,
+            "warn": 0,
+            "fail": 1
+          },
+          "MEASURE": {
+            "pass": 0,
+            "warn": 1,
+            "fail": 1
+          }
+        },
+        "subcategories": {
+          "MANAGE 1.3": {
+            "pass": 0,
+            "warn": 0,
+            "fail": 1,
+            "finding_ids": [
+              "foundry-content-safety-prompt-shields"
+            ]
+          },
+          "MEASURE 2.10": {
+            "pass": 0,
+            "warn": 1,
+            "fail": 0,
+            "finding_ids": [
+              "foundry-content-safety-pii-protection"
+            ]
+          },
+          "MEASURE 2.6": {
+            "pass": 0,
+            "warn": 0,
+            "fail": 1,
+            "finding_ids": [
+              "foundry-content-safety-prompt-shields"
+            ]
+          },
+          "MEASURE 2.7": {
+            "pass": 0,
+            "warn": 1,
+            "fail": 1,
+            "finding_ids": [
+              "foundry-content-safety-prompt-shields",
+              "foundry-content-safety-pii-protection"
+            ]
+          }
+        }
+      }
+    },
+    "6_audit_and_killswitch": {
+      "checks": {
+        "apim_diagnostic_categories": [
+          "GatewayLogs",
+          "GatewayMCPLogs"
+        ],
+        "worm_state": "Unlocked",
+        "worm_allow_protected_append_writes": true,
+        "agent_audit_sink_grants": [],
+        "kill_switch_value": "false"
+      },
+      "compliant": true,
+      "findings": [
+        {
+          "id": "apim-worm-immutable-audit-enabled",
+          "title": "APIM gateway logs land in a container with a locked immutability (WORM) policy",
+          "status": "warn",
+          "severity": "medium",
+          "nist_ai_rmf": [
+            "MEASURE 2.8",
+            "MANAGE 4.1"
+          ],
+          "evidence": "container=insights-logs-gatewaylogs, state=Unlocked, allowProtectedAppendWrites=True, retention_days=1; unlocked: an account administrator can still shorten or delete the policy",
+          "control_id": "SSC-14"
+        },
+        {
+          "id": "killswitch-deterministic-apim-gate",
+          "title": "Gateway policy has an out-of-band kill switch (APIM named value) that returns 503",
+          "status": "pass",
+          "severity": "info",
+          "nist_ai_rmf": [
+            "MANAGE 2.3",
+            "MANAGE 2.4",
+            "GOVERN 1.7"
+          ],
+          "evidence": "policy_references_kill_switch=True, named_value=false",
+          "control_id": "SSC-15"
+        },
+        {
+          "id": "gateway-data-events-logged",
+          "title": "APIM diagnostic settings send GatewayLogs and GatewayMCPLogs",
+          "status": "pass",
+          "severity": "info",
+          "nist_ai_rmf": [
+            "MEASURE 2.8",
+            "MANAGE 4.1"
+          ],
+          "evidence": "enabled_categories=['GatewayLogs', 'GatewayMCPLogs']",
+          "control_id": "SSC-14"
+        },
+        {
+          "id": "execution-identity-cannot-write-audit-sink",
+          "title": "Agent identities hold no RBAC on the audit storage account",
+          "status": "pass",
+          "severity": "info",
+          "nist_ai_rmf": [
+            "MEASURE 2.8",
+            "MANAGE 4.1"
+          ],
+          "evidence": "agent_identities=2, audit_sink_grants=[]",
+          "control_id": "SSC-14"
+        }
+      ],
+      "nist_ai_rmf": {
+        "framework": "NIST AI RMF 1.0",
+        "functions": {
+          "GOVERN": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 0
+          },
+          "MANAGE": {
+            "pass": 3,
+            "warn": 1,
+            "fail": 0
+          },
+          "MEASURE": {
+            "pass": 2,
+            "warn": 1,
+            "fail": 0
+          }
+        },
+        "subcategories": {
+          "GOVERN 1.7": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 0,
+            "finding_ids": [
+              "killswitch-deterministic-apim-gate"
+            ]
+          },
+          "MANAGE 2.3": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 0,
+            "finding_ids": [
+              "killswitch-deterministic-apim-gate"
+            ]
+          },
+          "MANAGE 2.4": {
+            "pass": 1,
+            "warn": 0,
+            "fail": 0,
+            "finding_ids": [
+              "killswitch-deterministic-apim-gate"
+            ]
+          },
+          "MANAGE 4.1": {
+            "pass": 2,
+            "warn": 1,
+            "fail": 0,
+            "finding_ids": [
+              "apim-worm-immutable-audit-enabled",
+              "gateway-data-events-logged",
+              "execution-identity-cannot-write-audit-sink"
+            ]
+          },
+          "MEASURE 2.8": {
+            "pass": 2,
+            "warn": 1,
+            "fail": 0,
+            "finding_ids": [
+              "apim-worm-immutable-audit-enabled",
+              "gateway-data-events-logged",
+              "execution-identity-cannot-write-audit-sink"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "collection_errors": {},
+  "timings_s": {
+    "collect": 16.34
+  },
+  "scope": {
+    "resource_group": "rg-az-payer-member-services",
+    "assessed": {
+      "hosted_agents": [
+        "neptune-member-services:1"
+      ],
+      "mcp_gateways": [
+        "apim-azpayer-ex33mzhr/member-services-mcp"
+      ],
+      "function_apps": [
+        "func-azpayer-claims-ex33mzhr",
+        "func-azpayer-benefits-ex33mzhr",
+        "func-azpayer-appeals-ex33mzhr"
+      ],
+      "cosmos_accounts": [
+        "cosmos-azpayer-ex33mzhr"
+      ],
+      "key_vaults": [
+        "kv-azpayer-ex33mzhr"
+      ],
+      "audit_storage": [
+        "stazpayeraudex33mzhr"
+      ],
+      "memory_stores": [],
+      "content_safety_policies": [
+        "Microsoft.DefaultV2"
+      ]
+    }
+  }
+}
