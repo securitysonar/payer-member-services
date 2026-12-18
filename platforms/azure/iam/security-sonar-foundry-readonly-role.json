@@ -1,0 +1,32 @@
+{
+  "Name": "Security Sonar Foundry Assessor (read-only)",
+  "IsCustom": true,
+  "Description": "Read-only access for platforms/azure/scripts/assess_rmf.py. No write, delete or secret-reading permissions. Assign at the subscription (needed to list role assignments) or narrow to the lab resource group plus roleAssignments/read at the subscription.",
+  "Actions": [
+    "Microsoft.Resources/subscriptions/read",
+    "Microsoft.Resources/subscriptions/resourceGroups/read",
+    "Microsoft.CognitiveServices/accounts/read",
+    "Microsoft.CognitiveServices/accounts/deployments/read",
+    "Microsoft.ContainerRegistry/registries/read",
+    "Microsoft.KeyVault/vaults/read",
+    "Microsoft.ApiManagement/service/read",
+    "Microsoft.ApiManagement/service/apis/read",
+    "Microsoft.ApiManagement/service/apis/policies/read",
+    "Microsoft.Insights/DiagnosticSettings/Read",
+    "Microsoft.DocumentDB/databaseAccounts/read",
+    "Microsoft.Storage/storageAccounts/read",
+    "Microsoft.Storage/storageAccounts/blobServices/containers/immutabilityPolicies/read",
+    "Microsoft.Web/sites/Read",
+    "Microsoft.Web/sites/config/Read",
+    "Microsoft.Authorization/roleAssignments/read",
+    "Microsoft.Authorization/roleDefinitions/read"
+  ],
+  "NotActions": [],
+  "DataActions": [
+    "Microsoft.CognitiveServices/accounts/AIServices/agents/read"
+  ],
+  "NotDataActions": [],
+  "AssignableScopes": [
+    "/subscriptions/00000000-0000-0000-0000-000000000000"
+  ]
+}

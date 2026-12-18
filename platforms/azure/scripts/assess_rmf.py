@@ -5,7 +5,8 @@
 Queries live Azure ARM, Microsoft Foundry, APIM, Azure Functions, Cosmos DB,
 Key Vault, ACR, and WORM Storage APIs for ``rg-az-payer-member-services`` and
 emits a Security Sonar Agent Platform Controls (v1.1) + NIST AI RMF 1.0 JSON
-report matching the schema of ``payer-member-services/evidence/assessor/``.
+report matching the schema of ``evidence/aws/assessor/``, written to
+``evidence/azure/assessor/``. Least-privilege role: ``platforms/azure/iam/``.
 
 Subscription ID and Tenant ID are replaced with documentation placeholders
 (``00000000-0000-0000-0000-000000000000`` and ``11111111-1111-1111-1111-111111111111``)
@@ -24,8 +25,9 @@ import time
 from pathlib import Path
 from typing import Any
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_OUTPUTS = REPO_ROOT / "deploy-outputs.json"
+PLATFORM_ROOT = Path(__file__).resolve().parent.parent  # platforms/azure
+REPO_ROOT = PLATFORM_ROOT.parent.parent
+DEFAULT_OUTPUTS = PLATFORM_ROOT / "deploy-outputs.json"
 SUB_PLACEHOLDER = "00000000-0000-0000-0000-000000000000"
 TENANT_PLACEHOLDER = "11111111-1111-1111-1111-111111111111"
 SECRET_KEY_RE = re.compile(r"(secret|password|apikey|api_key|token|connectionstring)", re.I)
@@ -849,6 +851,7 @@ def main() -> None:
         type=Path,
         default=REPO_ROOT
         / "evidence"
+        / "azure"
         / "assessor"
         / f"az-payer-member-services-rmf-{datetime.datetime.now(datetime.UTC).strftime('%Y-%m-%d')}.json",
     )

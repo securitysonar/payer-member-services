@@ -7,6 +7,8 @@ set -euo pipefail
 RG="${1:-rg-az-payer-member-services}"
 LOCATION="${2:-eastus2}"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+TOP="$(cd "$REPO_ROOT/../.." && pwd)"
+UVPY="uv run --project $TOP --extra azure python"
 OUTPUTS="$REPO_ROOT/deploy-outputs.json"
 
 cd "$REPO_ROOT"
@@ -42,9 +44,9 @@ fi
 
 echo "4/4  Cleaning up synthetic Entra test users and app registrations..."
 if [ -f "$OUTPUTS" ]; then
-  uv run --no-project python scripts/create_test_members.py --outputs "$OUTPUTS" --cleanup || true
+  $UVPY scripts/create_test_members.py --outputs "$OUTPUTS" --cleanup || true
 fi
-uv run --no-project python scripts/setup_entra.py --cleanup || true
+$UVPY scripts/setup_entra.py --cleanup || true
 
 rm -rf "$REPO_ROOT/dist" "$REPO_ROOT/.msal_cache"
 echo "Teardown complete."

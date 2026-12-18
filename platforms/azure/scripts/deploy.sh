@@ -8,12 +8,14 @@ set -euo pipefail
 RG="${1:-rg-az-payer-member-services}"
 LOCATION="${2:-eastus2}"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+TOP="$(cd "$REPO_ROOT/../.." && pwd)"
+UVPY="uv run --project $TOP --extra azure python"
 OUTPUTS="$REPO_ROOT/deploy-outputs.json"
 
 cd "$REPO_ROOT"
 
 echo "1/6  Bootstrapping Entra ID app registrations and extension claim..."
-uv run --no-project python scripts/setup_entra.py --outputs "$OUTPUTS"
+$UVPY scripts/setup_entra.py --outputs "$OUTPUTS"
 
 MEMBER_ID_CLAIM=$(python3 -c "import json; print(json.load(open('$OUTPUTS'))['memberIdClaim'])")
 TOOLS_APP_ID=$(python3 -c "import json; print(json.load(open('$OUTPUTS'))['toolsAppId'])")
@@ -55,22 +57,22 @@ FUNC_BENEFITS=$(python3 -c "import json; print(json.load(open('$OUTPUTS'))['bene
 FUNC_APPEALS=$(python3 -c "import json; print(json.load(open('$OUTPUTS'))['appealsFunctionAppName'])")
 
 echo "4/7  Assigning Gateway.Invoke to APIM MI and OBO FICs to Agent app..."
-uv run --no-project python scripts/setup_entra.py \
+$UVPY scripts/setup_entra.py \
   --outputs "$OUTPUTS" \
   --assign-apim-principal-id "$APIM_PRINCIPAL_ID" \
   --agent-uami-principal-id "$AGENT_PRINCIPAL_ID" \
   --foundry-project-principal-id "$FOUNDRY_PROJECT_PRINCIPAL_ID" >/dev/null
 
 echo "5/7  Packaging and deploying the three isolated Function Apps..."
-uv run --no-project python scripts/package_functions.py --out-dir dist
+$UVPY scripts/package_functions.py --out-dir dist
 az functionapp deployment source config-zip -g "$RG" -n "$FUNC_CLAIMS" --src dist/func_claims.zip --build-remote true --output none
 az functionapp deployment source config-zip -g "$RG" -n "$FUNC_BENEFITS" --src dist/func_benefits.zip --build-remote true --output none
 az functionapp deployment source config-zip -g "$RG" -n "$FUNC_APPEALS" --src dist/func_appeals.zip --build-remote true --output none
 
 echo "6/7  Seeding synthetic data into Cosmos DB..."
-uv run --no-project python scripts/seed_cosmos.py --endpoint "$COSMOS_ENDPOINT"
+$UVPY scripts/seed_cosmos.py --endpoint "$COSMOS_ENDPOINT"
 
 echo "7/7  Building @sha256-pinned Hosted Agent image and registering Foundry agent version..."
-uv run --no-project --extra agent python scripts/deploy_agent.py --outputs "$OUTPUTS"
+$UVPY scripts/deploy_agent.py --outputs "$OUTPUTS"
 
 echo "Deploy complete. Outputs written to $OUTPUTS"
