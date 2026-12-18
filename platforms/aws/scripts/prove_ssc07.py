@@ -17,7 +17,8 @@ the model can't stand in for a control.
 
 Test members A (M1001), B (M1002) and N (no member claim) get random passwords
 that are never printed. Tokens stay in memory and are never written. Results
-go to evidence/ssc-07/<run>/. Exits 1 if any check fails.
+go to evidence/aws/ssc-07/<run>/, with the AWS account ID replaced by the
+documentation placeholder 123456789012. Exits 1 if any check fails.
 
 Usage: uv run --all-extras python scripts/prove_ssc07.py [stack-name]
 """
@@ -64,6 +65,7 @@ URL, GATEWAY_ARN = outputs["GatewayUrl"], outputs["GatewayArn"]
 RUNTIME_ARN, BUCKET = outputs["RuntimeArn"], outputs["TrailBucket"]
 RESOURCES = cfn.describe_stack_resources(StackName=STACK)["StackResources"]
 ACCOUNT = GATEWAY_ARN.split(":")[4]
+REDACTED_ACCOUNT = "123456789012"  # AWS documentation placeholder
 
 checks: list[dict] = []
 
@@ -522,15 +524,20 @@ def main() -> int:
         "gateway": GATEWAY_ARN, "passed": passed, "total": len(checks),
         "members": {sub: m for sub, m in subs.items()},
     }
-    (out_dir / "summary.json").write_text(json.dumps(summary, indent=1) + "\n")
-    (out_dir / "config.json").write_text(json.dumps(config, indent=1, default=str) + "\n")
-    (out_dir / "checks.json").write_text(json.dumps(checks, indent=1, default=str) + "\n")
-    (out_dir / "join.json").write_text(json.dumps({
+    def write(name: str, obj: object) -> None:
+        # The repo is public: never commit the real account ID.
+        text = json.dumps(obj, indent=1, default=str).replace(ACCOUNT, REDACTED_ACCOUNT)
+        (out_dir / name).write_text(text + "\n")
+
+    write("summary.json", summary)
+    write("config.json", config)
+    write("checks.json", checks)
+    write("join.json", {
         "joined": joined,
         "backend_lines_without_cloudtrail": bypasses,
         "cloudtrail_refused_before_backend": upstream,
         "agent_role_simulation": role_denials,
-    }, indent=1) + "\n")
+    })
     print(f"\n{passed}/{len(checks)} passed; evidence in {out_dir.relative_to(ROOT)}")
     return 0 if passed == len(checks) else 1
 

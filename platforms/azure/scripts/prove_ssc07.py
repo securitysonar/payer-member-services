@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """SSC-07 & SSC-14 live proof against a deployed Azure stack (no model in the loop).
 
-Executes the six verification steps matching ``payer-member-services/scripts/prove_ssc07.py``:
+Executes the six verification steps matching ``platforms/aws/scripts/prove_ssc07.py``:
   1. Custody trace       — live ARM config (APIM MCP policy, EasyAuth, Cosmos disableLocalAuth,
                            WORM allowProtectedAppendWrites, zero agent RBAC on data/audit)
   2. Policy principal    — valid Entra user lacking member_id claim & unlisted tools denied (403)
@@ -14,7 +14,7 @@ Executes the six verification steps matching ``payer-member-services/scripts/pro
                            gatewayRequestId, oid, uti, and distinguishing 504 timeouts from bypasses
 
 Tokens stay in memory (or local ``.msal_cache/``) and are never written to evidence files.
-Results go to ``evidence/ssc-07/<UTC-timestamp>/``. Exits 1 if any check fails.
+Results go to ``evidence/azure/ssc-07/<UTC-timestamp>/``. Exits 1 if any check fails.
 """
 
 from __future__ import annotations

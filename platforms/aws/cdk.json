@@ -1,5 +1,5 @@
 {
-  "app": "uv run --extra cdk python infra/app.py",
+  "app": "uv run --extra aws python infra/app.py",
   "watch": {
     "include": ["infra/**"],
     "exclude": ["**/__pycache__", "cdk.out"]

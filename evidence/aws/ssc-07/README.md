@@ -1,6 +1,6 @@
 # SSC-07 evidence: does the member's identity reach the data?
 
-Produced by `scripts/prove_ssc07.py` against the deployed `PayerMemberServices`
+Produced by `platforms/aws/scripts/prove_ssc07.py` against the deployed `PayerMemberServices`
 stack (us-east-2). Data is synthetic. No model is in the loop: every attack
 goes straight to the Gateway or the backend functions, so a model refusal
 can't stand in for a control. Tokens are never written; files hold `sub` and

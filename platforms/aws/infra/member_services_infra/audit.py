@@ -9,7 +9,7 @@ backend audit lines carry the same request ID and ``jti``, which is the join.
 CloudTrail writes the bucket. The agent's role and the Lambda roles have no
 grant on it, so neither can add or change a record.
 
-The bucket goes with the stack: export ``evidence/ssc-07/`` before destroying.
+The bucket goes with the stack: export ``evidence/aws/ssc-07/`` before destroying.
 """
 
 from aws_cdk import Aws, Duration, RemovalPolicy

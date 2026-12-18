@@ -1,6 +1,6 @@
 # SSC-07 & SSC-14 evidence (Azure & Microsoft Foundry)
 
-Produced by [`scripts/prove_ssc07.py`](../../scripts/prove_ssc07.py) against a
+Produced by [`platforms/azure/scripts/prove_ssc07.py`](../../../platforms/azure/scripts/prove_ssc07.py) against a
 deployed `rg-az-payer-member-services` resource group. All data is synthetic.
 No model is in the loop: every attack goes straight to the Azure API Management
 MCP gateway or the backend Azure Function Apps so a model refusal cannot stand
@@ -14,7 +14,7 @@ replaced with documentation placeholders; nothing else was changed.
 
 ## Evidence bundle structure
 
-Each run folder `evidence/ssc-07/<YYYY-MM-DDTHHMMSSZ>/` holds:
+Each run folder `evidence/azure/ssc-07/<YYYY-MM-DDTHHMMSSZ>/` holds:
 
 - `summary.json` — run timestamp, resource group, MCP endpoint, WORM audit
   storage account, pass count, and synthetic `oid` → `memberId` map.

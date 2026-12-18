@@ -1,6 +1,6 @@
 # Architecture: Neptune Healthcare Payer Member Services Agent on Azure & Microsoft Foundry (v1)
 
-**Status:** M4 complete & live-verified (`2026-12-17`, `eastus2`): **`prove_ssc07.py` 24/24** ([`evidence/ssc-07/2026-12-17T165823Z/`](../../evidence/ssc-07/2026-12-17T165823Z/)), **`smoke_m2.py` 13/13**, **`smoke_m3.py` 8/8**, and **143/143** unit/Bicep tests.  
+**Status:** M4 complete & live-verified (`2026-12-17`, `eastus2`): **`prove_ssc07.py` 24/24** ([`evidence/azure/ssc-07/2026-12-17T165823Z/`](../../../evidence/azure/ssc-07/2026-12-17T165823Z/)), **`smoke_m2.py` 13/13**, **`smoke_m3.py` 8/8**, and **143/143** unit/Bicep tests.  
 **Counterpart:** AWS Bedrock AgentCore reference workload (`securitysonar/payer-member-services`)  
 **Control Catalog:** Security Sonar Agent Platform Controls (`SSC-01` to `SSC-15`) & NIST AI RMF 1.0  
 **Primary v1 Proof Target:** `SSC-07` — end-user identity custody from member sign-in to data read/write, with an independent tamper-evident audit join (`SSC-14`).
@@ -241,14 +241,14 @@ Because Microsoft Entra ID app registrations and users exist at the tenant level
 1. Deletes `rg-az-payer-member-services` (removing Foundry, Key Vault, APIM, Functions, Cosmos DB, ACR, Storage, Log Analytics).
 2. Purges soft-deleted Cognitive Services / Foundry, APIM, and Key Vault resources so redeployments reuse names cleanly.
 3. Removes the synthetic Entra test users and app registrations created by `scripts/setup_entra.py`.
-4. **WORM Storage Note:** In dev/test runs, the immutable blob policy is configured in **unlocked** mode (1-day retention) with **`allowProtectedAppendWrites: true`** so Azure Monitor append blobs write cleanly and `destroy.sh` can delete the storage account after exporting `evidence/ssc-07/`. Production deployments lock the immutability policy.
+4. **WORM Storage Note:** In dev/test runs, the immutable blob policy is configured in **unlocked** mode (1-day retention) with **`allowProtectedAppendWrites: true`** so Azure Monitor append blobs write cleanly and `destroy.sh` can delete the storage account after exporting `evidence/azure/ssc-07/`. Production deployments lock the immutability policy.
 
 ### Milestone Status (Mirroring AWS M1–M5)
 - **M0 (Complete):** Repo creation, Architecture Document, and Architecture Diagram.
 - **M1 (Complete):** Cosmos DB Serverless (`disableLocalAuth`) + 3 isolated Flex Consumption Function Apps + `member_token.py` + Bicep data/backend modules + unit tests.
 - **M2 (Complete — live 13/13):** Entra ID bootstrap + APIM BasicV2 AI Gateway MCP server (OpenAPI schemas, JWT validation, deterministic MCP policy, header/arg sanitization) + `smoke_m2.py`.
 - **M3 (Complete — live 8/8):** Microsoft Foundry Hosted Agent (`neptune-member-services:5`, `@sha256`-pinned ACR image, Key Vault-backed OBO, `ToolGuard`) + Streamlit UI + `smoke_m3.py`.
-- **M4 (Complete — live 24/24):** Immutable WORM audit pipeline (`insights-logs-gatewaylogs`) + live `scripts/prove_ssc07.py` (9/9 backend `ssc-07` lines joined on platform-assigned `InvocationId`, 0 mismatches, 0 bypasses, 0 orphans) + [`evidence/ssc-07/2026-12-17T165823Z/`](../../evidence/ssc-07/2026-12-17T165823Z/).
+- **M4 (Complete — live 24/24):** Immutable WORM audit pipeline (`insights-logs-gatewaylogs`) + live `scripts/prove_ssc07.py` (9/9 backend `ssc-07` lines joined on platform-assigned `InvocationId`, 0 mismatches, 0 bypasses, 0 orphans) + [`evidence/azure/ssc-07/2026-12-17T165823Z/`](../../../evidence/azure/ssc-07/2026-12-17T165823Z/).
 - **M5 (Next):** Scoped Security Sonar Azure Foundry RMF assessment (`evidence/assessor/`) and v2 hardening (`SSC-02` private networking / Standard v2 APIM, `SSC-10` Azure AI Content Safety Prompt Shields, `SSC-11` CMK memory, Cosmos `DataPlaneRequests` WORM logging).
 
 ---

@@ -62,6 +62,17 @@ uv run --extra aws python scripts/prove_ssc07.py --platform aws
 uv run --extra azure python scripts/prove_ssc07.py --platform azure
 ```
 
+## Design references
+
+This repository contains no code from either reference below. Both informed
+the design only:
+
+- The sample agent from Chetan Agrawal's AWS Bedrock AgentCore course
+  (`awswithchetan/aws-ai-agentcore`), for the AgentCore Runtime, Gateway and
+  Lambda shape of `platforms/aws/`.
+- David Ryder's HPP AI Agent Suite (`virtualryder/healthcare_ai_agents`), for
+  the payer domain.
+
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE).
