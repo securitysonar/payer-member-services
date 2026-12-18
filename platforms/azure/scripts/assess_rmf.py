@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import html
 import json
 import re
 import shutil
@@ -330,10 +331,15 @@ def collect(outputs: dict[str, Any], rg: str, az_json: Callable[..., Any] = _az_
         errors["apim_diags"] = "APIM not read, so its diagnostic settings were not listed"
     rai_name = ((s["model_dep"] or {}).get("properties") or {}).get("raiPolicyName")
     s["rai_policy_name"] = rai_name
-    s["rai_policy"] = get("rai_policy", arm_get,
-                          f"{arm}/Microsoft.CognitiveServices/accounts/{foundry_name}/raiPolicies/{rai_name}?api-version={API_RAI}") if rai_name else None
+    # List rather than get: built-in policies (Microsoft.DefaultV2) appear in the list
+    # but return 404 when fetched by name.
+    rai_list = get("rai_policy", arm_get,
+                   f"{arm}/Microsoft.CognitiveServices/accounts/{foundry_name}/raiPolicies?api-version={API_RAI}") if rai_name else None
+    s["rai_policy"] = next((p for p in _list(rai_list) if p.get("name") == rai_name), None)
     if rai_name is None and "rai_policy" not in errors:
         errors["rai_policy"] = "model deployment has no raiPolicyName (or was not read)"
+    elif rai_list is not None and s["rai_policy"] is None:
+        errors["rai_policy"] = f"policy {rai_name} not in the account's raiPolicies list"
     s["errors"] = errors
     s["collect_s"] = round(time.monotonic() - t0, 2)
     return s
@@ -366,12 +372,16 @@ def _pick(o: Any, key: str) -> Any:
 
 
 def _policy_text(raw: Any) -> str | None:
+    """APIM returns the policy as raw XML (or JSON-wrapped); attribute values are entity-encoded."""
     if raw is None:
         return None
-    try:
-        return (json.loads(raw).get("properties") or {}).get("value", "")
-    except (ValueError, AttributeError):
-        return str(raw)
+    text = str(raw).lstrip("\ufeff")
+    if not text.lstrip().startswith("<"):
+        try:
+            text = (json.loads(text).get("properties") or {}).get("value", "")
+        except (ValueError, AttributeError):
+            pass
+    return html.unescape(text)
 
 
 def _finding(fid: str, title: str, status: str, nist: list[str], evidence: str, control: str,
@@ -739,7 +749,7 @@ def main() -> None:
     counts: dict[str, int] = {}
     for c in report["controls"]:
         counts[c["status"]] = counts.get(c["status"], 0) + 1
-    print(f"Wrote {args.out.relative_to(REPO_ROOT)}")
+    print(f"Wrote {args.out}")
     print(f"Controls ({len(report['controls'])}): {counts}")
     print(f"Findings: {report['nist_ai_rmf_summary']['totals']}")
     if report["collection_errors"]:

@@ -101,6 +101,29 @@ def test_good_state_passes_every_automated_finding() -> None:
     assert report["collection_errors"] == {}
 
 
+def test_raw_xml_policy_with_entity_encoded_attributes() -> None:
+    """APIM returns raw XML with a BOM; quotes inside attribute values arrive as &quot;."""
+    s = good_state()
+    encoded = POLICY.replace('{ "list_claims", "get_claim", "get_benefits", "submit_appeal" }',
+                             "{&#xA; &quot;list_claims&quot;, &quot;get_claim&quot;, &quot;get_benefits&quot;, &quot;submit_appeal&quot; }")
+    s["apim_policy_raw"] = "\ufeff" + encoded
+    f = findings(assess_rmf.evaluate(s))
+    assert f["gateway-policy-rules-provisioned"]["status"] == "pass", f["gateway-policy-rules-provisioned"]["evidence"]
+    assert f["gateway-inbound-auth-enforced"]["status"] == "pass"
+
+
+def test_builtin_default_policy_without_indirect_attack_fails_shields() -> None:
+    s = good_state()
+    s["rai_policy_name"] = "Microsoft.DefaultV2"
+    s["rai_policy"] = {"name": "Microsoft.DefaultV2", "properties": {"type": "SystemManaged", "contentFilters": [
+        {"name": "Jailbreak", "enabled": True, "blocking": True, "source": "Prompt"},
+        {"name": "Hate", "enabled": True, "blocking": True, "source": "Prompt"},
+    ]}}
+    f = findings(assess_rmf.evaluate(s))
+    assert f["foundry-content-safety-prompt-shields"]["status"] == "fail"
+    assert f["foundry-content-safety-pii-protection"]["status"] == "warn"
+
+
 def test_ids_redacted() -> None:
     text = json.dumps(assess_rmf.evaluate(good_state()))
     assert SUB not in text and TENANT not in text
