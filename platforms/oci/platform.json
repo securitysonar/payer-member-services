@@ -1,0 +1,11 @@
+{
+  "name": "oci",
+  "display_name": "Oracle Cloud Infrastructure (OCI Generative AI Agents)",
+  "status": "planned",
+  "iac": "Terraform (OCI Provider)",
+  "idp": "OCI IAM Identity Domains (OAuth 2.0 / OIDC JWT)",
+  "agent_runtime": "OCI Generative AI Agents / OCI Container Instances",
+  "gateway": "OCI API Gateway + Authorizer Function (MCP / Tool Policy Gate)",
+  "datastore": "OCI NoSQL Database / Autonomous JSON (IAM Resource Principals)",
+  "audit_sink": "OCI Audit & Service Connector Hub -> Object Storage Retention Rule (WORM)"
+}

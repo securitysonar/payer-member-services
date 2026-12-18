@@ -1,0 +1,13 @@
+{
+  "run_at": "2026-12-17T16:58:23+00:00",
+  "resource_group": "rg-az-payer-member-services",
+  "mcp_endpoint": "https://apim-azpayer-ex33mzhr.azure-api.net/mcp/member-services/mcp",
+  "audit_storage": "stazpayeraudex33mzhr",
+  "passed": 24,
+  "total": 24,
+  "members": {
+    "11bd2523-ca24-4bda-a080-56a1f1e7edd9": "M1001",
+    "9b0f8413-47f8-428c-80aa-7c1020b962a0": "M1002",
+    "f6b13254-04d2-40cf-b627-bce32e814d9f": null
+  }
+}

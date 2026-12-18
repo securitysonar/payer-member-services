@@ -8,10 +8,18 @@ __pycache__/
 htmlcov/
 .DS_Store
 
-# deploy artifacts
+# deploy artifacts (all platforms)
 *.zip
 .aws-sam/
 cdk.out/
-cdk.out/
 cdk.context.json.bak
 cdk-outputs.json
+deploy-outputs*.json
+dist/
+.msal_cache/
+.azure/
+*.tfstate
+*.tfstate.*
+.terraform/
+.env
+.env.local

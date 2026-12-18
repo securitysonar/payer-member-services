@@ -1,0 +1,181 @@
+<policies>
+  <inbound>
+    <base />
+
+    <!-- SSC-15: Deterministic kill switch via APIM Named Value -->
+    <choose>
+      <when condition="@("{{kill-switch}}".Equals("true", StringComparison.OrdinalIgnoreCase))">
+        <return-response>
+          <set-status code="503" reason="Service Unavailable" />
+          <set-header name="Content-Type" exists-action="override">
+            <value>application/json</value>
+          </set-header>
+          <set-body>{"error":"Gateway disabled by kill switch"}</set-body>
+        </return-response>
+      </when>
+    </choose>
+
+    <!-- SSC-04 / SSC-07: Validate member Entra OBO JWT against az-payer-tools (v2 AppId GUID or URI) -->
+    <validate-azure-ad-token tenant-id="{{entra-tenant-id}}" header-name="Authorization" failed-validation-httpcode="401" failed-validation-error-message="Unauthorized" require-scheme="Bearer" output-token-variable-name="verified-jwt">
+      <audiences>
+        <audience>{{member-token-audience}}</audience>
+        <audience>{{member-token-client-id}}</audience>
+      </audiences>
+      <required-claims>
+        <claim name="scp" match="any" separator=" ">
+          <value>Tools.Invoke</value>
+        </claim>
+      </required-claims>
+    </validate-azure-ad-token>
+
+    <!-- Extract verified claims (never trusting caller headers).
+         Entra v2.0 emits directory-extension optional claims as extn.<name> (array). -->
+    <set-variable name="verified-member-id" value="@{
+      var jwt = (Jwt)context.Variables["verified-jwt"];
+      var val = jwt.Claims.GetValueOrDefault("{{member-id-claim}}", "").Trim();
+      if (string.IsNullOrEmpty(val)) {
+        val = jwt.Claims.GetValueOrDefault("extn.member_id", "").Trim();
+      }
+      return val;
+    }" />
+    <set-variable name="verified-oid" value="@{
+      var jwt = (Jwt)context.Variables["verified-jwt"];
+      return jwt.Claims.GetValueOrDefault("oid", "").Trim();
+    }" />
+    <set-variable name="verified-uti" value="@{
+      var jwt = (Jwt)context.Variables["verified-jwt"];
+      var uti = jwt.Claims.GetValueOrDefault("uti", "").Trim();
+      return string.IsNullOrEmpty(uti) ? jwt.Claims.GetValueOrDefault("jti", "").Trim() : uti;
+    }" />
+    <set-variable name="verified-bearer-token" value="@{
+      var auth = context.Request.Headers.GetValueOrDefault("Authorization", "");
+      return auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? auth.Substring(7).Trim() : "";
+    }" />
+
+    <!-- SSC-06: Deny any Entra user lacking a non-empty admin-assigned member ID claim -->
+    <choose>
+      <when condition="@(string.IsNullOrEmpty((string)context.Variables["verified-member-id"]) || string.IsNullOrEmpty((string)context.Variables["verified-oid"]))">
+        <return-response>
+          <set-status code="403" reason="Forbidden" />
+          <set-header name="Content-Type" exists-action="override">
+            <value>application/json</value>
+          </set-header>
+          <set-body>{"jsonrpc":"2.0","id":null,"error":{"code":-32003,"message":"Forbidden: missing required member_id claim"}}</set-body>
+        </return-response>
+      </when>
+    </choose>
+
+    <!-- SSC-06 / SSC-05 / SSC-09: Deterministic MCP method & tool allowlist + argument sanitization -->
+    <choose>
+      <when condition="@(context.Request.Method.Equals("POST", StringComparison.OrdinalIgnoreCase))">
+        <set-variable name="mcp-decision" value="@{
+          JObject body;
+          try {
+            body = context.Request.Body.As<JObject>(preserveContent: true);
+          } catch {
+            return "bad_json";
+          }
+          var method = (string)body?["method"] ?? "";
+          var lifecycle = new HashSet<string>(StringComparer.Ordinal) {
+            "initialize",
+            "notifications/initialized",
+            "ping",
+            "tools/list"
+          };
+          if (lifecycle.Contains(method)) {
+            return "allow_lifecycle";
+          }
+          if (!method.Equals("tools/call", StringComparison.Ordinal)) {
+            return "deny_method";
+          }
+          var toolName = (string)body?["params"]?["name"] ?? "";
+          var allowedTools = new HashSet<string>(StringComparer.Ordinal) {
+            "list_claims",
+            "get_claim",
+            "get_benefits",
+            "submit_appeal"
+          };
+          if (!allowedTools.Contains(toolName)) {
+            return "deny_tool";
+          }
+          if (toolName.Equals("submit_appeal", StringComparison.Ordinal)) {
+            var reason = ((string)body?["params"]?["arguments"]?["reason"] ?? "").Trim();
+            if (reason.Length == 0 || reason.Length > 1000) {
+              return "deny_reason_length";
+            }
+          }
+          return "allow_tool";
+        }" />
+
+        <choose>
+          <when condition="@((string)context.Variables["mcp-decision"] == "bad_json")">
+            <return-response>
+              <set-status code="400" reason="Bad Request" />
+              <set-header name="Content-Type" exists-action="override">
+                <value>application/json</value>
+              </set-header>
+              <set-body>{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}</set-body>
+            </return-response>
+          </when>
+          <when condition="@((string)context.Variables["mcp-decision"] == "deny_reason_length")">
+            <return-response>
+              <set-status code="400" reason="Bad Request" />
+              <set-header name="Content-Type" exists-action="override">
+                <value>application/json</value>
+              </set-header>
+              <set-body>{"jsonrpc":"2.0","id":null,"error":{"code":-32602,"message":"submit_appeal requires a reason of 1-1000 characters"}}</set-body>
+            </return-response>
+          </when>
+          <when condition="@((string)context.Variables["mcp-decision"] == "deny_method" || (string)context.Variables["mcp-decision"] == "deny_tool")">
+            <return-response>
+              <set-status code="403" reason="Forbidden" />
+              <set-header name="Content-Type" exists-action="override">
+                <value>application/json</value>
+              </set-header>
+              <set-body>{"jsonrpc":"2.0","id":null,"error":{"code":-32003,"message":"Forbidden by MCP gateway policy"}}</set-body>
+            </return-response>
+          </when>
+          <when condition="@((string)context.Variables["mcp-decision"] == "allow_tool")">
+            <!-- SSC-05: Strip caller-supplied identity arguments before forwarding -->
+            <set-body>@{
+              var body = context.Request.Body.As<JObject>(preserveContent: true);
+              var args = body?["params"]?["arguments"] as JObject;
+              if (args != null) {
+                args.Remove("memberId");
+                args.Remove("member_id");
+                args.Remove("userId");
+                args.Remove("user_id");
+              }
+              return body.ToString(Newtonsoft.Json.Formatting.None);
+            }</set-body>
+          </when>
+        </choose>
+      </when>
+    </choose>
+
+    <!-- SSC-05 / SSC-07 / SSC-14: Strip untrusted headers, inject verified token and audit join keys -->
+    <set-header name="x-member-id" exists-action="delete" />
+    <set-header name="x-member-token" exists-action="override">
+      <value>@((string)context.Variables["verified-bearer-token"])</value>
+    </set-header>
+    <set-header name="x-gateway-request-id" exists-action="override">
+      <value>@(context.RequestId.ToString())</value>
+    </set-header>
+    <set-header name="x-audit-oid" exists-action="override">
+      <value>@((string)context.Variables["verified-oid"])</value>
+    </set-header>
+    <set-header name="x-audit-uti" exists-action="override">
+      <value>@((string)context.Variables["verified-uti"])</value>
+    </set-header>
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <!-- Streaming safety: NEVER read context.Response.Body on MCP endpoints -->
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

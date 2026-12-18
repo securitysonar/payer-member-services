@@ -1,0 +1,19 @@
+<policies>
+  <inbound>
+    <base />
+    <!-- SSC-07: Acquire APIM Managed Identity token (Gateway.Invoke role) for backend EasyAuth -->
+    <authentication-managed-identity resource="{{functions-backend-audience}}" client-id="{{apim-uami-client-id}}" output-token-variable-name="apim-mi-token" ignore-error="false" />
+    <set-header name="Authorization" exists-action="override">
+      <value>@("Bearer " + (string)context.Variables["apim-mi-token"])</value>
+    </set-header>
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

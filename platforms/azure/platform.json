@@ -1,0 +1,11 @@
+{
+  "name": "azure",
+  "display_name": "Azure & Microsoft Foundry",
+  "status": "live-verified",
+  "iac": "Azure Bicep",
+  "idp": "Microsoft Entra ID (OBO + extension_<appId>_member_id)",
+  "agent_runtime": "Microsoft Foundry Hosted Agent (protocol 2.0.0, @sha256 ACR)",
+  "gateway": "Azure API Management AI Gateway (native MCP Server + XML Policy)",
+  "datastore": "Azure Cosmos DB for NoSQL Serverless (disableLocalAuth + SQL RBAC)",
+  "audit_sink": "APIM Diagnostic Settings -> Immutable WORM Blob (allowProtectedAppendWrites)"
+}

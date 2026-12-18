@@ -1,0 +1,11 @@
+{
+  "name": "aws",
+  "display_name": "AWS Bedrock AgentCore",
+  "status": "live-verified",
+  "iac": "AWS CDK (Python)",
+  "idp": "Amazon Cognito User Pool (custom:member_id)",
+  "agent_runtime": "Bedrock AgentCore Runtime (Python / Strands)",
+  "gateway": "AgentCore Gateway (MCP + Cedar Policy Engine ENFORCE)",
+  "datastore": "Amazon DynamoDB (4 on-demand tables)",
+  "audit_sink": "AWS CloudTrail Data Events -> S3"
+}

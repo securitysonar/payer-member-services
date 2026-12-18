@@ -1,31 +1,56 @@
 [project]
 name = "payer-member-services"
-version = "0.0.1"
-description = "Security Sonar reference payer member services agent for testing end-user identity propagation on agent platforms"
+version = "0.1.0"
+description = "Security Sonar multi-platform reference payer member services agent for benchmarking end-user identity propagation (SSC-07) across AWS, Azure, GCP, OCI, and ONUG AOMC"
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
-dependencies = []
+dependencies = [
+    "pyjwt[crypto]>=2.10",
+]
 
 [project.optional-dependencies]
 dev = [
-    "boto3>=1.38",
-    "pyjwt[crypto]==2.15.1",
     "pytest>=8.3",
     "ruff>=0.7",
 ]
-agent = [
+aws = [
+    "aws-cdk-lib>=2.278.0",
     "bedrock-agentcore>=1.0",
+    "boto3>=1.38",
+    "constructs>=10",
     "mcp>=1.20",
-    "pyjwt[crypto]==2.15.1",
     "strands-agents>=1.10",
 ]
-ui = [
-    "streamlit>=1.40",
+azure = [
+    "azure-ai-projects>=2.0.0",
+    "azure-cosmos>=4.9",
+    "azure-functions>=1.21",
+    "azure-identity>=1.21",
+    "azure-storage-blob>=12.24",
+    "httpx>=0.28",
+    "mcp>=1.20",
+    "msal>=1.32",
+    "openai>=1.70",
+    "starlette>=0.45",
+    "uvicorn>=0.34",
 ]
-cdk = [
-    "aws-cdk-lib>=2.278.0",
-    "constructs>=10",
+gcp = [
+    "httpx>=0.28",
+]
+oci = [
+    "httpx>=0.28",
+]
+onug = [
+    "httpx>=0.28",
+    "openai>=1.70",
+    "starlette>=0.45",
+    "uvicorn>=0.34",
+]
+ui = [
+    "httpx>=0.28",
+    "msal>=1.32",
+    "streamlit>=1.40",
 ]
 
 [build-system]
@@ -33,11 +58,23 @@ requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["agent/member_services"]
+packages = ["core/neptune_core"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["agent", "backend/lambdas", "backend/interceptor", "infra", "tests", "ui"]
+pythonpath = [
+    "core",
+    "platforms/aws/agent",
+    "platforms/aws/backend/lambdas",
+    "platforms/aws/backend/interceptor",
+    "platforms/aws/infra",
+    "platforms/aws/ui",
+    "platforms/azure/agent",
+    "platforms/azure/backend/functions",
+    "platforms/azure/ui",
+    "tests/platforms/aws",
+    "tests/platforms/azure",
+]
 
 [tool.ruff]
 line-length = 100
@@ -48,4 +85,4 @@ select = ["E", "F", "I", "B", "S", "UP"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S101", "S105", "S106"]
-"infra/app.py" = ["E402"]
+"platforms/aws/infra/app.py" = ["E402"]

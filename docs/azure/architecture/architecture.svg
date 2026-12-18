@@ -1,0 +1,238 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 698" width="100%" height="100%" role="img" aria-labelledby="diagram-title diagram-desc">
+  <title id="diagram-title">The payer member services agent on Azure &amp; Microsoft Foundry (v1)</title>
+  <desc id="diagram-desc">A member signs in with Microsoft Entra ID and calls the Hosted Agent on Microsoft Foundry Agent Service (protocol 2.0.0) with a Foundry bearer token in Authorization and the member's Entra access token in x-client-member-token. The agent verifies x-client-member-token independently (RS256, JWKS, AppId GUID audience, extn.member_id), reads its OBO client credential from an RBAC-only Azure Key Vault (SSC-03, avoiding Entra AADSTS700231 FIC chaining), exchanges the member token via OAuth 2.0 On-Behalf-Of (OBO) for a tools-scoped delegated token, runs a default-deny tool guard that strips caller-supplied memberId arguments, and calls the Azure API Management AI Gateway MCP server with the OBO token—never its own Foundry Managed Agent Identity. APIM validates the OBO JWT, enforces a default-deny MCP tool policy requiring extn.member_id, copies the verified token into x-member-token, strips caller arguments, and authenticates the backend hop with APIM's Managed Identity (Gateway.Invoke app role). Three separate Azure Function Apps (func-claims, func-benefits, func-appeals), each with EasyAuth locked to APIM MI and its own User-Assigned Managed Identity, verify the token again before reading or writing Azure Cosmos DB for NoSQL (local keys disabled) strictly under the member's partition key, returning not found for anyone else's records. A direct HTTP call to a Function App with forged headers is refused. APIM streams GatewayLogs and GatewayMCPLogs to immutable WORM Azure Blob Storage containers (insights-logs-gatewaylogs) that neither the agent nor backend apps can write; backend audit lines go to Application Insights / Log Analytics (AppTraces), and the two are joined on the platform-assigned Function InvocationId so any unjoined read surfaces a bypass. Proven live in eastus2 in December 2026: SSC-07 24/24, M2 13/13, M3 8/8. Not in v1: private networking, Azure AI Content Safety Prompt Shields, agent memory. Code and evidence: github.com/securitysonar/az-payer-member-services.</desc>
+  <defs>
+    <marker id="a-coral" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#C25F3E"/></marker>
+    <marker id="a-grey" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#8A8778"/></marker>
+  </defs>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;display=swap');
+    text { font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif; }
+    .bg { fill: #F0EEE6; }
+    .title { font-size: 19px; font-weight: 700; fill: #1F1E1D; letter-spacing: -0.02em; }
+    .sub { font-size: 11px; fill: #44423C; }
+    .zone { fill: #E8E5DA; stroke: #D3CFC0; stroke-width: 1; }
+    .box { fill: #FFFFFF; stroke: #D3CFC0; stroke-width: 1; }
+    .rec-box { fill: #FFFFFF; stroke: #8A8778; stroke-width: 1; stroke-dasharray: 4 3; }
+    .warn { fill: #FBF3F0; stroke: #C25F3E; stroke-width: 1.2; }
+    .hdr { fill: #1F1E1D; }
+    .hdr-t { font-size: 10px; font-weight: 700; fill: #F0EEE6; letter-spacing: 0.04em; text-transform: uppercase; }
+    .name { font-size: 12px; font-weight: 700; fill: #1F1E1D; }
+    .name-s { font-size: 10.5px; font-weight: 700; fill: #1F1E1D; }
+    .body { font-size: 9.5px; fill: #44423C; }
+    .lbl { font-size: 9px; font-weight: 600; fill: #C25F3E; }
+    .cap { font-size: 9px; font-weight: 700; fill: #44423C; letter-spacing: 0.08em; }
+    .cust { font-size: 9.5px; font-weight: 600; fill: #C25F3E; }
+    .tag { fill: #C25F3E; }
+    .tag-t { font-size: 8.5px; font-weight: 700; fill: #FFFFFF; letter-spacing: 0.03em; }
+    .arr { stroke: #C25F3E; stroke-width: 1.8; }
+    .rec { stroke: #8A8778; stroke-width: 1.4; }
+    .bad { stroke: #C25F3E; stroke-width: 1.4; }
+    .bad-t { font-size: 9px; font-weight: 700; fill: #C25F3E; }
+    .note { font-size: 10px; fill: #44423C; }
+    .repo { font-size: 10.5px; font-weight: 700; fill: #C25F3E; }
+  </style>
+
+  <!-- Background -->
+  <rect width="880" height="698" class="bg"/>
+
+  <!-- Header -->
+  <text x="16" y="34" class="title" text-anchor="start">The payer member services agent on Azure &amp; Microsoft Foundry (v1)</text>
+  <text x="16" y="54" class="sub" text-anchor="start">Where the member&#x27;s identity is checked on the way to the data. Every hop verifies the member&#x27;s token again; no hop trusts the one before it.</text>
+
+  <!-- Column 1: Member & Microsoft Entra ID -->
+  <rect x="16" y="90" width="118" height="72" rx="6" class="box"/>
+  <text x="26" y="110.0" class="name" text-anchor="start">Member</text>
+  <text x="26" y="126.0" class="body" text-anchor="start">browser or</text>
+  <text x="26" y="137.5" class="body" text-anchor="start">Streamlit UI; asks</text>
+  <text x="26" y="149.0" class="body" text-anchor="start">about own claims</text>
+
+  <rect x="16" y="196" width="118" height="104" rx="6" class="box"/>
+  <text x="26" y="216.0" class="name" text-anchor="start">Entra ID</text>
+  <text x="26" y="232.0" class="body" text-anchor="start">issues v2.0 tokens</text>
+  <text x="26" y="243.5" class="body" text-anchor="start">&amp; OBO exchange;</text>
+  <text x="26" y="255.0" class="body" text-anchor="start">extn.member_id</text>
+  <text x="26" y="266.5" class="body" text-anchor="start">is admin-set only;</text>
+  <text x="26" y="278.0" class="body" text-anchor="start">no self sign-up</text>
+
+  <line x1="75" y1="162" x2="75" y2="194" class="arr" marker-end="url(#a-coral)"/>
+  <text x="80" y="182" class="lbl" text-anchor="start">sign in</text>
+
+  <!-- Column 2: Microsoft Foundry Agent Service -->
+  <rect x="170" y="90" width="180" height="210" rx="6" class="zone"/>
+  <rect x="170" y="90" width="180" height="24" rx="6" class="hdr"/>
+  <rect x="170" y="102" width="180" height="12" class="hdr"/>
+  <text x="180" y="106" class="hdr-t" text-anchor="start">Microsoft Foundry</text>
+  <text x="180" y="130.0" class="body" text-anchor="start">Hosted Agent (proto 2.0, @sha256);</text>
+  <text x="180" y="142.5" class="body" text-anchor="start">Managed Agent ID + Key Vault OBO</text>
+
+  <rect x="180" y="156" width="160" height="96" rx="6" class="box"/>
+  <text x="190" y="174.0" class="name" text-anchor="start">Agent (Python)</text>
+  <text x="190" y="190.0" class="body" text-anchor="start">verifies JWT: RS256, JWKS,</text>
+  <text x="190" y="201.2" class="body" text-anchor="start">AppId aud, extn.member_id;</text>
+  <text x="190" y="212.4" class="body" text-anchor="start">OBO (Key Vault) &#x2192; tools aud;</text>
+  <text x="190" y="223.6" class="body" text-anchor="start">tool guard: default deny,</text>
+  <text x="190" y="234.8" class="body" text-anchor="start">drops caller memberId</text>
+  <rect x="294" y="162" width="42" height="15" rx="7.5" class="tag"/>
+  <text x="314.8" y="172.5" class="tag-t" text-anchor="middle">SSC-04</text>
+
+  <text x="180" y="270" class="body" text-anchor="start">Agent Identity: Foundry model &amp;</text>
+  <text x="180" y="282" class="body" text-anchor="start">OBO Vault only; no data grants</text>
+
+  <!-- Column 3: APIM AI Gateway (MCP) -->
+  <rect x="386" y="90" width="180" height="210" rx="6" class="zone"/>
+  <rect x="386" y="90" width="180" height="24" rx="6" class="hdr"/>
+  <rect x="386" y="102" width="180" height="12" class="hdr"/>
+  <text x="396" y="106" class="hdr-t" text-anchor="start">APIM AI Gateway (MCP)</text>
+
+  <rect x="396" y="122" width="160" height="44" rx="6" class="box"/>
+  <text x="404" y="138.0" class="name-s" text-anchor="start">validate-azure-ad-token</text>
+  <text x="404" y="152.0" class="body" text-anchor="start">OBO JWT, tools AppId GUID aud</text>
+
+  <rect x="396" y="172" width="160" height="56" rx="6" class="box"/>
+  <text x="404" y="188.0" class="name-s" text-anchor="start">Header &amp; arg sanitizer</text>
+  <text x="404" y="202" class="body" text-anchor="start">copies verified OBO token to</text>
+  <text x="404" y="213" class="body" text-anchor="start">x-member-token; strips args;</text>
+  <text x="404" y="224" class="body" text-anchor="start">adds APIM MI (Gateway.Invoke)</text>
+
+  <rect x="396" y="234" width="160" height="58" rx="6" class="box"/>
+  <text x="404" y="250.0" class="name-s" text-anchor="start">MCP tool policy gate</text>
+  <text x="404" y="264" class="body" text-anchor="start">ENFORCE; default deny (403);</text>
+  <text x="404" y="275" class="body" text-anchor="start">4-tool allowlist; requires</text>
+  <text x="404" y="286" class="body" text-anchor="start">extn.member_id</text>
+  <rect x="510" y="276" width="42" height="15" rx="7.5" class="tag"/>
+  <text x="530.8" y="286.5" class="tag-t" text-anchor="middle">SSC-06</text>
+
+  <!-- Column 4: Azure Functions -->
+  <rect x="602" y="90" width="120" height="210" rx="6" class="zone"/>
+  <rect x="602" y="90" width="120" height="24" rx="6" class="hdr"/>
+  <rect x="602" y="102" width="120" height="12" class="hdr"/>
+  <text x="612" y="106" class="hdr-t" text-anchor="start">Azure Functions</text>
+
+  <rect x="612" y="122" width="100" height="24" rx="6" class="box"/>
+  <text x="662" y="138" class="name-s" text-anchor="middle">func-claims</text>
+  <rect x="612" y="152" width="100" height="24" rx="6" class="box"/>
+  <text x="662" y="168" class="name-s" text-anchor="middle">func-benefits</text>
+  <rect x="612" y="182" width="100" height="24" rx="6" class="box"/>
+  <text x="662" y="198" class="name-s" text-anchor="middle">func-appeals</text>
+
+  <text x="612" y="222" class="body" text-anchor="start">3 apps, 3 MIs;</text>
+  <text x="612" y="233" class="body" text-anchor="start">EasyAuth (APIM</text>
+  <text x="612" y="244" class="body" text-anchor="start">only) + verifies</text>
+  <text x="612" y="255" class="body" text-anchor="start">JWT; member from</text>
+  <text x="612" y="266" class="body" text-anchor="start">token; other&#x27;s:</text>
+  <text x="612" y="277" class="body" text-anchor="start">&quot;not found&quot;</text>
+  <rect x="674" y="282" width="42" height="15" rx="7.5" class="tag"/>
+  <text x="694.8" y="292.5" class="tag-t" text-anchor="middle">SSC-07</text>
+
+  <!-- Column 5: Cosmos DB -->
+  <rect x="758" y="90" width="106" height="210" rx="6" class="zone"/>
+  <rect x="758" y="90" width="106" height="24" rx="6" class="hdr"/>
+  <rect x="758" y="102" width="106" height="12" class="hdr"/>
+  <text x="768" y="106" class="hdr-t" text-anchor="start">Cosmos DB</text>
+
+  <rect x="768" y="122" width="86" height="24" rx="6" class="box"/>
+  <text x="811" y="138" class="name-s" text-anchor="middle">Members</text>
+  <rect x="768" y="152" width="86" height="24" rx="6" class="box"/>
+  <text x="811" y="168" class="name-s" text-anchor="middle">Plans</text>
+  <rect x="768" y="182" width="86" height="24" rx="6" class="box"/>
+  <text x="811" y="198" class="name-s" text-anchor="middle">Claims</text>
+  <rect x="768" y="212" width="86" height="24" rx="6" class="box"/>
+  <text x="811" y="228" class="name-s" text-anchor="middle">Appeals</text>
+
+  <text x="768" y="262.0" class="body" text-anchor="start">serverless; local</text>
+  <text x="768" y="273.5" class="body" text-anchor="start">keys off; Entra</text>
+  <text x="768" y="285.0" class="body" text-anchor="start">RBAC per app MI</text>
+
+  <!-- Primary request path arrows -->
+  <line x1="134" y1="126" x2="168" y2="126" class="arr" marker-end="url(#a-coral)"/>
+  <line x1="350" y1="206" x2="384" y2="206" class="arr" marker-end="url(#a-coral)"/>
+  <line x1="566" y1="206" x2="600" y2="206" class="arr" marker-end="url(#a-coral)"/>
+  <line x1="722" y1="206" x2="756" y2="206" class="arr" marker-end="url(#a-coral)"/>
+
+  <!-- Custody strip -->
+  <text x="16" y="322" class="cap" text-anchor="start">WHAT EACH HOP RECEIVES</text>
+  <text x="16" y="338.0" class="cust" text-anchor="start">Foundry token +</text>
+  <text x="16" y="350.0" class="cust" text-anchor="start">member token</text>
+
+  <text x="170" y="338" class="cust" text-anchor="start">x-client-member-token</text>
+  <text x="170" y="350" class="cust" text-anchor="start">(agent aud) &#x2192; Entra OBO</text>
+
+  <text x="386" y="338" class="cust" text-anchor="start">OBO Bearer token</text>
+  <text x="386" y="350" class="cust" text-anchor="start">(tools aud), from agent</text>
+
+  <text x="602" y="338" class="cust" text-anchor="start">APIM MI auth +</text>
+  <text x="602" y="350" class="cust" text-anchor="start">x-member-token;</text>
+  <text x="602" y="362" class="cust" text-anchor="start">headers ignored</text>
+
+  <text x="758" y="338" class="cust" text-anchor="start">no member token:</text>
+  <text x="758" y="350" class="cust" text-anchor="start">app MI RBAC</text>
+
+  <!-- Key Vault box (OBO credential, SSC-03) -->
+  <rect x="16" y="376" width="134" height="44" rx="6" class="box"/>
+  <text x="24" y="394.0" class="name-s" text-anchor="start">Key Vault</text>
+  <rect x="102" y="382" width="42" height="15" rx="7.5" class="tag"/>
+  <text x="122.8" y="392.5" class="tag-t" text-anchor="middle">SSC-03</text>
+  <text x="24" y="408.0" class="body" text-anchor="start">OBO cred; agent MI read</text>
+  <polyline points="170,286 158,286 158,398 152,398" class="arr" fill="none" marker-end="url(#a-coral)"/>
+
+  <!-- Foundry Models box -->
+  <rect x="170" y="376" width="180" height="44" rx="6" class="box"/>
+  <text x="180" y="394.0" class="name-s" text-anchor="start">Microsoft Foundry Models</text>
+  <text x="180" y="408.0" class="body" text-anchor="start">Azure OpenAI gpt-4.1, Entra RBAC</text>
+  <line x1="340" y1="300" x2="340" y2="374" class="arr" marker-end="url(#a-coral)"/>
+
+  <!-- Direct bypass callout -->
+  <rect x="386" y="376" width="144" height="44" rx="6" class="warn" stroke-dasharray="5 4"/>
+  <text x="394" y="394.0" class="body" text-anchor="start">Direct Function HTTP call,</text>
+  <text x="394" y="407.0" class="body" text-anchor="start">forged x-member-id header</text>
+  <polyline points="530,398 586,398 586,290 600,290" class="bad" stroke-dasharray="5 4" fill="none"/>
+  <path d="M 592 284 L 604 296 M 604 284 L 592 296" stroke="#C25F3E" stroke-width="2"/>
+  <text x="564" y="434" class="bad-t" text-anchor="start">refused: 401 / 404</text>
+
+  <!-- Independent Record strip -->
+  <text x="16" y="456" class="cap" text-anchor="start">INDEPENDENT RECORD</text>
+  <rect x="132" y="445" width="42" height="15" rx="7.5" class="tag"/>
+  <text x="152.8" y="455.5" class="tag-t" text-anchor="middle">SSC-14</text>
+
+  <rect x="386" y="468" width="180" height="76" rx="6" class="rec-box"/>
+  <text x="396" y="486.0" class="name-s" text-anchor="start">APIM Logs &#x2192; WORM Blob</text>
+  <text x="396" y="500" class="body" text-anchor="start">insights-logs-gatewaylogs</text>
+  <text x="396" y="511" class="body" text-anchor="start">with oid, uti, gwReqId &amp;</text>
+  <text x="396" y="522" class="body" text-anchor="start">InvocationId; WORM Blob</text>
+  <text x="396" y="533" class="body" text-anchor="start">agent &amp; apps cannot write</text>
+
+  <rect x="602" y="468" width="120" height="76" rx="6" class="rec-box"/>
+  <text x="612" y="486.0" class="name-s" text-anchor="start">App Insights / LAW</text>
+  <text x="612" y="500" class="body" text-anchor="start">AppTraces audit line</text>
+  <text x="612" y="511" class="body" text-anchor="start">per read: member,</text>
+  <text x="612" y="522" class="body" text-anchor="start">decision, platform</text>
+  <text x="612" y="533" class="body" text-anchor="start">InvocationId</text>
+
+  <rect x="758" y="468" width="106" height="76" rx="6" class="rec-box"/>
+  <text x="768" y="486.0" class="name-s" text-anchor="start">Join</text>
+  <text x="768" y="500" class="body" text-anchor="start">on Function</text>
+  <text x="768" y="511" class="body" text-anchor="start">InvocationId;</text>
+  <text x="768" y="522" class="body" text-anchor="start">unjoined read</text>
+  <text x="768" y="533" class="body" text-anchor="start">is a bypass</text>
+
+  <!-- Record connectors -->
+  <polyline points="556,300 556,360 556,466" class="rec" stroke-dasharray="4 3" marker-end="url(#a-grey)" fill="none"/>
+  <polyline points="716,300 716,466" class="rec" stroke-dasharray="4 3" marker-end="url(#a-grey)" fill="none"/>
+  <polyline points="476,544 476,558 811,558 811,546" class="rec" stroke-dasharray="4 3" marker-end="url(#a-grey)" fill="none"/>
+  <line x1="722" y1="504" x2="756" y2="504" class="rec" stroke-dasharray="5 4" marker-end="url(#a-grey)"/>
+
+  <!-- Legend -->
+  <line x1="16" y1="590" x2="44" y2="590" class="arr" marker-end="url(#a-coral)"/>
+  <text x="52" y="594" class="body" text-anchor="start">request path</text>
+  <line x1="140" y1="590" x2="168" y2="590" class="rec" stroke-dasharray="4 3" marker-end="url(#a-grey)"/>
+  <text x="176" y="594" class="body" text-anchor="start">record</text>
+  <line x1="232" y1="590" x2="260" y2="590" class="bad" stroke-dasharray="5 4"/>
+  <text x="268" y="594" class="body" text-anchor="start">bypass attempt</text>
+
+  <!-- Footnotes -->
+  <text x="16" y="616" class="note" text-anchor="start">Accepted risk in v1: the Foundry Hosted Agent accepts any valid api://az-payer-agent token directly (SSC-07 warns on this).</text>
+  <text x="16" y="631" class="note" text-anchor="start">Not in v1: private networking / Private Endpoints (SSC-02), Azure AI Content Safety Prompt Shields (SSC-10), agent memory (SSC-11).</text>
+  <text x="16" y="646" class="note" text-anchor="start">One Azure Bicep deployment in eastus2 + Entra bootstrap. Proven live Dec 2026: SSC-07 24/24, M2 13/13, M3 8/8. All member data is synthetic.</text>
+  <text x="16" y="672" class="repo" text-anchor="start">Code and evidence: github.com/securitysonar/az-payer-member-services</text>
+</svg>
