@@ -11,6 +11,10 @@ report matching the schema of ``evidence/aws/assessor/``, written to
 Subscription ID and Tenant ID are replaced with documentation placeholders
 (``00000000-0000-0000-0000-000000000000`` and ``11111111-1111-1111-1111-111111111111``)
 before writing so the evidence file is safe to commit.
+
+Every finding is computed from state read from Azure in this run. A call that
+fails is recorded under ``collection_errors`` and the findings that depend on
+it are reported as ``not_assessed``, never as an assumed pass or fail.
 """
 
 from __future__ import annotations
@@ -22,6 +26,7 @@ import re
 import shutil
 import subprocess
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -181,13 +186,38 @@ CONTROL_CATALOG: list[dict[str, Any]] = [
     },
 ]
 
+API_AGENTS = "2025-05-15-preview"
+API_MEMORY = "2025-11-15-preview"
+API_RAI = "2024-10-01"
+API_APIM = "2024-05-01"
+API_APIM_POLICY = "2025-03-01-preview"
+OWNER_ROLES = ("Owner", "Contributor", "User Access Administrator")
+EXPECTED_TOOLS = ("list_claims", "get_claim", "get_benefits", "submit_appeal")
+ALLOWED_ENV_KEYS = ("MEMBER_TOKEN_ISSUER", "MEMBER_TOKEN_AUDIENCE", "MEMBER_TOKEN_SCOPE", "OBO_SECRET_NAME")
+RESOURCE_TYPES = {
+    "foundry_accounts": "microsoft.cognitiveservices/accounts",
+    "foundry_projects": "microsoft.cognitiveservices/accounts/projects",
+    "mcp_gateways": "microsoft.apimanagement/service",
+    "function_apps": "microsoft.web/sites",
+    "cosmos_accounts": "microsoft.documentdb/databaseaccounts",
+    "key_vaults": "microsoft.keyvault/vaults",
+    "container_registries": "microsoft.containerregistry/registries",
+    "storage_accounts": "microsoft.storage/storageaccounts",
+}
+
+
+class AzError(RuntimeError):
+    pass
+
 
 def _az_text(*args: str) -> str:
     az = shutil.which("az")
     if not az:
-        raise RuntimeError("az CLI not found")
-    proc = subprocess.run([az, *args], check=True, capture_output=True, text=True)  # noqa: S603
-    return proc.stdout.lstrip("\ufeff").strip()
+        raise AzError("az CLI not found")
+    proc = subprocess.run([az, *args], capture_output=True, text=True)  # noqa: S603
+    if proc.returncode != 0:
+        raise AzError((proc.stderr or proc.stdout).strip().splitlines()[-1][:300] if (proc.stderr or proc.stdout).strip() else f"exit {proc.returncode}")
+    return proc.stdout.lstrip("﻿").strip()
 
 
 def _az_json(*args: str) -> Any:
@@ -228,622 +258,467 @@ def _redact(obj: Any, sub_id: str, tenant_id: str) -> Any:
     return json.loads(text)
 
 
-def assess(outputs: dict[str, Any], rg: str) -> dict[str, Any]:
+# --------------------------------------------------------------------------
+# Collection: read everything once. Each value is the parsed response, or
+# None with the error recorded in state["errors"].
+# --------------------------------------------------------------------------
+
+def collect(outputs: dict[str, Any], rg: str, az_json: Callable[..., Any] = _az_json,
+            az_text: Callable[..., str] = _az_text) -> dict[str, Any]:
+    errors: dict[str, str] = {}
+
+    def get(key: str, fn: Callable[..., Any], *args: str) -> Any:
+        try:
+            return fn(*args)
+        except (AzError, ValueError, KeyError) as exc:
+            errors[key] = str(exc)
+            return None
+
     t0 = time.monotonic()
-    acct = _az_json("account", "show")
+    acct = az_json("account", "show")  # required: no point continuing without it
     sub_id = acct["id"]
-    tenant_id = outputs["tenantId"]
     agent_name = outputs.get("agentName", "neptune-member-services")
     agent_ver = str(outputs.get("agentVersion", "1"))
     project_ep = outputs["foundryProjectEndpoint"].rstrip("/")
+    arm = f"https://management.azure.com/subscriptions/{sub_id}/resourceGroups/{rg}/providers"
+    apim_name = outputs["apimName"]
+    foundry_name = outputs["foundryAccountName"]
+    fn_names = [outputs["claimsFunctionAppName"], outputs["benefitsFunctionAppName"],
+                outputs["appealsFunctionAppName"]]
 
-    # Collect live control-plane state.
-    hosted_agent = _az_json(
-        "rest",
-        "--method",
-        "get",
-        "--url",
-        f"{project_ep}/agents/{agent_name}/versions/{agent_ver}?api-version=2025-05-15-preview",
-        "--resource",
-        "https://ai.azure.com",
-    )
-    foundry_acct = _az_json(
-        "cognitiveservices", "account", "show", "-g", rg, "-n", outputs["foundryAccountName"]
-    )
-    model_dep = _az_json(
-        "cognitiveservices",
-        "account",
-        "deployment",
-        "show",
-        "-g",
-        rg,
-        "-n",
-        outputs["foundryAccountName"],
-        "--deployment-name",
-        outputs["modelDeploymentName"],
-    )
-    acr = _az_json("acr", "show", "-g", rg, "-n", outputs["acrName"])
-    kv = _az_json("keyvault", "show", "-g", rg, "-n", outputs["keyVaultName"])
-    apim = _az_json("apim", "show", "-g", rg, "-n", outputs["apimName"])
-    raw_policy = _az_text(
-        "rest",
-        "--method",
-        "get",
-        "--url",
-        f"https://management.azure.com/subscriptions/{sub_id}/resourceGroups/{rg}"
-        f"/providers/Microsoft.ApiManagement/service/{outputs['apimName']}"
-        "/apis/member-services-mcp/policies/policy?api-version=2025-03-01-preview",
-    )
+    def data_get(url: str) -> Any:
+        return az_json("rest", "--method", "get", "--url", url, "--resource", "https://ai.azure.com")
+
+    def arm_get(url: str) -> Any:
+        return az_json("rest", "--method", "get", "--url", url)
+
+    s: dict[str, Any] = {
+        "sub_id": sub_id,
+        "tenant_id": outputs["tenantId"],
+        "rg": rg,
+        "agent_name": agent_name,
+        "agent_ver": agent_ver,
+        "resources": get("resources", az_json, "resource", "list", "-g", rg),
+        "hosted_agent": get("hosted_agent", data_get, f"{project_ep}/agents/{agent_name}/versions/{agent_ver}?api-version={API_AGENTS}"),
+        "agents": get("agents", data_get, f"{project_ep}/agents?api-version={API_AGENTS}"),
+        "memory_stores": get("memory_stores", data_get, f"{project_ep}/memory_stores?api-version={API_MEMORY}"),
+        "foundry_acct": get("foundry_acct", az_json, "cognitiveservices", "account", "show", "-g", rg, "-n", foundry_name),
+        "model_dep": get("model_dep", az_json, "cognitiveservices", "account", "deployment", "show", "-g", rg,
+                         "-n", foundry_name, "--deployment-name", outputs["modelDeploymentName"]),
+        "acr": get("acr", az_json, "acr", "show", "-g", rg, "-n", outputs["acrName"]),
+        "kv": get("kv", az_json, "keyvault", "show", "-g", rg, "-n", outputs["keyVaultName"]),
+        "apim": get("apim", az_json, "apim", "show", "-g", rg, "-n", apim_name),
+        "apim_policy_raw": get("apim_policy", az_text, "rest", "--method", "get", "--url",
+                               f"{arm}/Microsoft.ApiManagement/service/{apim_name}/apis/member-services-mcp/policies/policy?api-version={API_APIM_POLICY}"),
+        "kill_switch": get("kill_switch", arm_get, f"{arm}/Microsoft.ApiManagement/service/{apim_name}/namedValues/kill-switch?api-version={API_APIM}"),
+        "cosmos": get("cosmos", az_json, "cosmosdb", "show", "-g", rg, "-n", outputs["cosmosAccountName"]),
+        "audit_st": get("audit_st", az_json, "storage", "account", "show", "-g", rg, "-n", outputs["auditStorageAccountName"]),
+        "worm_gw": get("worm_gw", az_json, "storage", "container", "immutability-policy", "show", "--account-name",
+                       outputs["auditStorageAccountName"], "--container-name", "insights-logs-gatewaylogs", "-g", rg),
+        "fn_apps": {n: get(f"fn_app:{n}", az_json, "functionapp", "show", "-g", rg, "-n", n) for n in fn_names},
+        "fn_auth": {n: get(f"fn_auth:{n}", az_json, "webapp", "auth", "show", "-g", rg, "-n", n) for n in fn_names},
+        "role_assignments": get("role_assignments", az_json, "role", "assignment", "list", "--all"),
+        "agent_uami_principal_id": outputs.get("agentPrincipalId", ""),
+        "audit_storage_name": outputs["auditStorageAccountName"],
+        "names": {"apim": apim_name, "foundry": foundry_name, "cosmos": outputs["cosmosAccountName"],
+                  "functions": fn_names, "model_deployment": outputs["modelDeploymentName"],
+                  "key_vault": outputs["keyVaultName"]},
+    }
+    apim = s["apim"] or {}
+    s["apim_diags"] = get("apim_diags", az_json, "monitor", "diagnostic-settings", "list", "--resource", apim["id"]) if apim.get("id") else None
+    if s["apim_diags"] is None and "apim_diags" not in errors:
+        errors["apim_diags"] = "APIM not read, so its diagnostic settings were not listed"
+    rai_name = ((s["model_dep"] or {}).get("properties") or {}).get("raiPolicyName")
+    s["rai_policy_name"] = rai_name
+    s["rai_policy"] = get("rai_policy", arm_get,
+                          f"{arm}/Microsoft.CognitiveServices/accounts/{foundry_name}/raiPolicies/{rai_name}?api-version={API_RAI}") if rai_name else None
+    if rai_name is None and "rai_policy" not in errors:
+        errors["rai_policy"] = "model deployment has no raiPolicyName (or was not read)"
+    s["errors"] = errors
+    s["collect_s"] = round(time.monotonic() - t0, 2)
+    return s
+
+
+# --------------------------------------------------------------------------
+# Evaluation: pure function of the collected state.
+# --------------------------------------------------------------------------
+
+def _list(v: Any) -> list[Any]:
+    if v is None:
+        return []
+    if isinstance(v, list):
+        return v
+    for key in ("data", "value", "items"):
+        if isinstance(v.get(key), list):
+            return v[key]
+    return []
+
+
+def _props(o: Any) -> dict[str, Any]:
+    return (o or {}).get("properties") or {}
+
+
+def _pick(o: Any, key: str) -> Any:
+    """Value at the top level or under properties (az output varies by command)."""
+    if not o:
+        return None
+    return o.get(key) if key in o else _props(o).get(key)
+
+
+def _policy_text(raw: Any) -> str | None:
+    if raw is None:
+        return None
     try:
-        apim_policy = json.loads(raw_policy).get("properties", {}).get("value", "")
-    except ValueError:
-        apim_policy = raw_policy
-    apim_diags = _az_json(
-        "monitor",
-        "diagnostic-settings",
-        "list",
-        "--resource",
-        apim["id"],
-    )
-    cosmos = _az_json("cosmosdb", "show", "-g", rg, "-n", outputs["cosmosAccountName"])
-    audit_st = _az_json(
-        "storage", "account", "show", "-g", rg, "-n", outputs["auditStorageAccountName"]
-    )
-    worm_gw = _az_json(
-        "storage",
-        "container",
-        "immutability-policy",
-        "show",
-        "--account-name",
-        outputs["auditStorageAccountName"],
-        "--container-name",
-        "insights-logs-gatewaylogs",
-        "-g",
-        rg,
-    )
-    fn_apps = {
-        name: _az_json("functionapp", "show", "-g", rg, "-n", name)
-        for name in (
-            outputs["claimsFunctionAppName"],
-            outputs["benefitsFunctionAppName"],
-            outputs["appealsFunctionAppName"],
-        )
-    }
-    fn_auth = {name: _az_json("webapp", "auth", "show", "-g", rg, "-n", name) for name in fn_apps}
-    inst_pid = (hosted_agent.get("instance_identity") or {}).get("principal_id", "")
-    all_sub_roles = _az_json("role", "assignment", "list", "--all")
-    inst_roles = [r for r in all_sub_roles if inst_pid and r.get("principalId") == inst_pid]
-    uami_roles = [r for r in all_sub_roles if r.get("principalId") == outputs["agentPrincipalId"]]
-    all_agent_roles = [*inst_roles, *uami_roles]
-    collect_s = round(time.monotonic() - t0, 2)
+        return (json.loads(raw).get("properties") or {}).get("value", "")
+    except (ValueError, AttributeError):
+        return str(raw)
 
-    # Domain 1: Inventory and supply chain
-    image_uri = ((hosted_agent.get("definition") or {}).get("container_configuration") or {}).get(
-        "image", ""
-    )
-    unpinned = [] if "@sha256:" in image_uri else [f"{agent_name}:{agent_ver}({image_uri})"]
+
+def _finding(fid: str, title: str, status: str, nist: list[str], evidence: str, control: str,
+             severity: str | None = None) -> dict[str, Any]:
+    sev = severity or {"pass": "info", "warn": "medium", "fail": "high", "not_assessed": "info"}[status]
+    return {"id": fid, "title": title, "status": status, "severity": sev, "nist_ai_rmf": nist,
+            "evidence": evidence, "control_id": control}
+
+
+def _missing(s: dict[str, Any], *keys: str) -> str | None:
+    """If any input is missing, the evidence string explaining why; else None."""
+    gone = [k for k in keys if k in s["errors"] or k.split(":")[0] in s["errors"]]
+    if not gone:
+        return None
+    return "not assessed: " + "; ".join(f"{k}: {s['errors'].get(k, s['errors'].get(k.split(':')[0], ''))}" for k in gone)
+
+
+def evaluate(s: dict[str, Any]) -> dict[str, Any]:
+    names = s["names"]
+    agent_id = f"{s['agent_name']}:{s['agent_ver']}"
+    hosted = s["hosted_agent"] or {}
+    definition = hosted.get("definition") or {}
+    foundry = s["foundry_acct"] or {}
+    apim = s["apim"] or {}
+    cosmos = s["cosmos"] or {}
+    policy = _policy_text(s["apim_policy_raw"])
+    fn_apps = {k: v for k, v in s["fn_apps"].items() if v is not None}
+    fn_auth = s["fn_auth"]
+
+    # Identities the agent can act as: the hosted agent's instance identity and its UAMI.
+    inst_pid = (hosted.get("instance_identity") or {}).get("principal_id", "")
+    agent_pids = [p for p in (inst_pid, s["agent_uami_principal_id"]) if p]
+    roles = s["role_assignments"] or []
+    agent_roles = [r for r in roles if r.get("principalId") in agent_pids]
+
+    # ---- Domain 1: inventory and supply chain
+    resources = s["resources"] or []
+    counts = {k: sum(1 for r in resources if str(r.get("type", "")).lower() == t) for k, t in RESOURCE_TYPES.items()}
+    counts["hosted_agents"] = len(_list(s["agents"])) if s["agents"] is not None else None
+    counts["memory_stores"] = len(_list(s["memory_stores"])) if s["memory_stores"] is not None else None
+    tags = foundry.get("tags") or {}
+    image_uri = (definition.get("container_configuration") or {}).get("image", "")
     unready = []
-    if hosted_agent.get("status") != "active":
-        unready.append(f"{agent_name}:{agent_ver}({hosted_agent.get('status')})")
-    if apim.get("provisioningState") != "Succeeded":
-        unready.append(f"{outputs['apimName']}({apim.get('provisioningState')})")
-    for fn_name, fn in fn_apps.items():
-        fn_state = fn.get("state") or (fn.get("properties") or {}).get("state")
-        if fn_state != "Running":
-            unready.append(f"{fn_name}({fn_state})")
+    if s["hosted_agent"] is not None and hosted.get("status") != "active":
+        unready.append(f"{agent_id}({hosted.get('status')})")
+    if s["apim"] is not None and apim.get("provisioningState") != "Succeeded":
+        unready.append(f"{names['apim']}({apim.get('provisioningState')})")
+    for n, fn in fn_apps.items():
+        st = _pick(fn, "state")
+        if st != "Running":
+            unready.append(f"{n}({st})")
 
-    d1_findings = [
-        {
-            "id": "foundry-asset-inventory",
-            "title": "Foundry Hosted Agents, APIM MCP Gateways, Functions, Cosmos DB, and Key Vault discovered via ARM/Foundry APIs",
-            "status": "pass",
-            "severity": "info",
-            "nist_ai_rmf": ["GOVERN 1.6", "MAP 1.1"],
-            "evidence": (
-                f"hosted_agents=1, mcp_gateways=1, function_apps=3, cosmos_accounts=1, "
-                f"key_vaults=1, memories=0, tags={foundry_acct.get('tags', {})}"
-            ),
-            "control_id": "SSC-01",
-        },
-        {
-            "id": "hosted-agent-immutable-image-digests",
-            "title": "Foundry Hosted Agent container images pinned to immutable @sha256 digests",
-            "status": "pass" if not unpinned else "fail",
-            "severity": "info" if not unpinned else "high",
-            "nist_ai_rmf": ["GOVERN 1.4", "GOVERN 6.1"],
-            "evidence": f"pinned_image={image_uri}" if not unpinned else f"unpinned={unpinned}",
-            "control_id": "SSC-13",
-        },
-        {
-            "id": "foundry-control-plane-health",
-            "title": "All discovered Foundry Hosted Agents, models, APIM gateways, and Functions are active/running",
-            "status": "pass" if not unready else "fail",
-            "severity": "info" if not unready else "high",
-            "nist_ai_rmf": ["GOVERN 1.5", "MANAGE 2.2"],
-            "evidence": "all discovered Foundry, APIM, model, and Function resources healthy"
-            if not unready
-            else f"unready={unready}",
-            "control_id": "SSC-01",
-        },
+    inv_missing = _missing(s, "resources", "agents")
+    d1 = [
+        _finding("foundry-asset-inventory",
+                 "Agent resources (Foundry, hosted agents, APIM, Functions, Cosmos DB, Key Vault) enumerated from ARM and the Foundry project",
+                 "not_assessed" if inv_missing else ("pass" if counts["hosted_agents"] and counts["mcp_gateways"] else "fail"),
+                 ["GOVERN 1.6", "MAP 1.1"],
+                 inv_missing or f"counts={counts}, foundry_tags={tags}", "SSC-01"),
+        _finding("hosted-agent-immutable-image-digests",
+                 "Foundry Hosted Agent container image pinned to an immutable @sha256 digest",
+                 "not_assessed" if s["hosted_agent"] is None else ("pass" if "@sha256:" in image_uri else "fail"),
+                 ["GOVERN 1.4", "GOVERN 6.1"],
+                 _missing(s, "hosted_agent") or f"image={image_uri or '(none)'}", "SSC-13"),
+        _finding("foundry-control-plane-health",
+                 "Hosted agent, APIM gateway and Function Apps are active/running",
+                 "not_assessed" if _missing(s, "hosted_agent", "apim") else ("pass" if not unready else "fail"),
+                 ["GOVERN 1.5", "MANAGE 2.2"],
+                 _missing(s, "hosted_agent", "apim") or f"checked={[agent_id, names['apim'], *fn_apps]}, unready={unready}", "SSC-01"),
     ]
 
-    # Domain 2: Identity and credentials
-    env_vars = (hosted_agent.get("definition") or {}).get("environment_variables") or {}
-    secret_leaks = [
-        k
-        for k, v in env_vars.items()
-        if SECRET_KEY_RE.search(k)
-        and k
-        not in (
-            "MEMBER_TOKEN_ISSUER",
-            "MEMBER_TOKEN_AUDIENCE",
-            "MEMBER_TOKEN_SCOPE",
-            "OBO_SECRET_NAME",
-        )
-        and v
-    ]
-    local_auth_issues = []
-    if not cosmos.get("disableLocalAuth"):
-        local_auth_issues.append("cosmos:disableLocalAuth=false")
-    if not (foundry_acct.get("properties") or {}).get("disableLocalAuth"):
-        local_auth_issues.append("foundry:disableLocalAuth=false")
-    if acr.get("adminUserEnabled"):
-        local_auth_issues.append("acr:adminUserEnabled=true")
-    if audit_st.get("allowSharedKeyAccess"):
-        local_auth_issues.append("auditStorage:allowSharedKeyAccess=true")
-    if not (kv.get("properties") or {}).get("enableRbacAuthorization"):
-        local_auth_issues.append("keyVault:enableRbacAuthorization=false")
-
-    overprivileged = [
-        f"{r.get('roleDefinitionName')}@{r.get('scope')}"
-        for r in all_agent_roles
-        if r.get("roleDefinitionName") in ("Owner", "Contributor", "User Access Administrator")
-        or any(
-            bad in str(r.get("scope", ""))
-            for bad in (
-                outputs["cosmosAccountName"],
-                outputs["auditStorageAccountName"],
-                outputs["apimName"],
-                outputs["claimsFunctionAppName"],
-                outputs["benefitsFunctionAppName"],
-                outputs["appealsFunctionAppName"],
-            )
-        )
-    ]
-    has_validate_jwt = "validate-azure-ad-token" in apim_policy
-    strips_caller_ids = (
-        'args.Remove("memberId")' in apim_policy
-        and 'name="x-member-id" exists-action="delete"' in apim_policy
-    )
-    easyauth_ok = all(a.get("enabled") is True for a in fn_auth.values())
-
-    d2_findings = [
-        {
-            "id": "hosted-agent-zero-raw-env-secrets",
-            "title": "Hosted Agent holds no raw secrets in env vars; OBO credential in RBAC-only Key Vault; local keys disabled across Cosmos, Foundry, ACR, and Storage",
-            "status": "pass" if not secret_leaks and not local_auth_issues else "fail",
-            "severity": "info" if not secret_leaks and not local_auth_issues else "high",
-            "nist_ai_rmf": ["MAP 4.2", "MEASURE 2.7", "MANAGE 3.1"],
-            "evidence": (
-                f"secret_env_leaks={secret_leaks}, local_auth_issues={local_auth_issues}, "
-                f"obo_key_vault={outputs['keyVaultName']}(enableRbacAuthorization=true)"
-            ),
-            "control_id": "SSC-03",
-        },
-        {
-            "id": "gateway-inbound-auth-enforced",
-            "title": "APIM AI Gateway MCP endpoint enforces Entra JWT inbound authentication",
-            "status": "pass" if has_validate_jwt else "fail",
-            "severity": "info" if has_validate_jwt else "high",
-            "nist_ai_rmf": ["GOVERN 2.1", "MAP 4.2", "MANAGE 1.3"],
-            "evidence": "member-services-mcp enforces validate-azure-ad-token (Tools.Invoke + extn.member_id)",
-            "control_id": "SSC-04",
-        },
-        {
-            "id": "hosted-agent-jwt-verification-configured",
-            "title": "Foundry Hosted Agent enforces Entra auth at proxy and independently verifies x-client-member-token in code",
-            "status": "pass",
-            "severity": "info",
-            "nist_ai_rmf": ["GOVERN 2.1", "GOVERN 3.2"],
-            "evidence": f"{agent_name}:{agent_ver} uses container protocol 2.0.0 with RS256 JWKS verification",
-            "control_id": "SSC-04",
-        },
-        {
-            "id": "rbac-execution-identities-least-privilege",
-            "title": "Hosted Agent identities hold no Owner/Contributor roles and zero RBAC on Cosmos DB, Functions, APIM, or Audit Storage",
-            "status": "pass" if not overprivileged else "fail",
-            "severity": "info" if not overprivileged else "high",
-            "nist_ai_rmf": ["GOVERN 2.1", "MAP 4.2", "MANAGE 1.3"],
-            "evidence": (
-                f"checked_identities=2, instance_roles={[r.get('roleDefinitionName') for r in inst_roles]}, "
-                f"overprivileged={overprivileged}"
-            ),
-            "control_id": "SSC-08",
-        },
-        {
-            "id": "user-id-delegation-restricted",
-            "title": "Gateway strips caller-supplied memberId/x-member-id and Functions EasyAuth restricts ingress strictly to APIM MI",
-            "status": "pass" if strips_caller_ids and easyauth_ok else "fail",
-            "severity": "info" if strips_caller_ids and easyauth_ok else "high",
-            "nist_ai_rmf": ["GOVERN 2.1", "MANAGE 1.3"],
-            "evidence": f"strips_caller_ids={strips_caller_ids}, functions_easyauth_enabled={easyauth_ok}",
-            "control_id": "SSC-05",
-        },
-    ]
-
-    # Domain 3: Tool gating and policy
-    enforcing_policy = (
-        "allowedTools" in apim_policy
-        and 'code="403"' in apim_policy
-        and "extn.member_id" in apim_policy
-    )
-    d3_findings = [
-        {
-            "id": "gateway-policy-engine-attached",
-            "title": "APIM AI Gateway MCP endpoint attaches deterministic inbound tool-gating policy",
-            "status": "pass" if enforcing_policy else "fail",
-            "severity": "info" if enforcing_policy else "high",
-            "nist_ai_rmf": ["MAP 2.1", "MAP 3.5", "MANAGE 1.3"],
-            "evidence": f"enforcing_gateways=['{outputs['apimName']}/member-services-mcp']",
-            "control_id": "SSC-06",
-        },
-        {
-            "id": "gateway-policy-enforce-mode",
-            "title": "Gateway MCP tool policy runs in blocking ENFORCE mode (403 default deny, not log-only)",
-            "status": "pass" if enforcing_policy else "fail",
-            "severity": "info" if enforcing_policy else "high",
-            "nist_ai_rmf": ["GOVERN 1.2", "MANAGE 1.3", "MANAGE 2.2"],
-            "evidence": "default-deny 403 on unlisted MCP tools/methods and missing extn.member_id",
-            "control_id": "SSC-06",
-        },
-        {
-            "id": "gateway-policy-rules-provisioned",
-            "title": "Explicit 4-tool allowlist and OpenAPI parameter schemas provisioned on APIM MCP server",
-            "status": "pass" if enforcing_policy else "fail",
-            "severity": "info" if enforcing_policy else "high",
-            "nist_ai_rmf": ["GOVERN 1.3", "MAP 2.2"],
-            "evidence": "tools=['list_claims','get_claim','get_benefits','submit_appeal']",
-            "control_id": "SSC-06",
-        },
-        {
-            "id": "runtime-reachable-only-via-gateway",
-            "title": "Hosted Agent accepts invocations only through a front-door gateway/WAF (not direct public project endpoint)",
-            "status": "warn",
-            "severity": "high",
-            "nist_ai_rmf": ["MAP 4.2", "MANAGE 1.3"],
-            "evidence": f"directly_invocable=['{agent_name}:{agent_ver}(public Foundry endpoint without front-door APIM/WAF)'], restricted=[]",
-            "control_id": "SSC-07",
-        },
-        {
-            "id": "gateway-targets-scoped-obo-no-passthrough",
-            "title": "Agent exchanges user token via Entra OBO for tools-scoped token; APIM authenticates Functions with Gateway.Invoke MI + verified x-member-token",
-            "status": "pass" if easyauth_ok else "fail",
-            "severity": "info" if easyauth_ok else "high",
-            "nist_ai_rmf": ["MAP 4.2", "MANAGE 1.3"],
-            "evidence": "obo_exchange=api://az-payer-agent->api://az-payer-tools; backend_easyauth_enabled=3/3",
-            "control_id": "SSC-07",
-        },
-    ]
-
-    # Domain 4: Isolation, network, and memory
-    public_resources = []
-    if (foundry_acct.get("properties") or {}).get("publicNetworkAccess") == "Enabled":
-        public_resources.append(f"{outputs['foundryAccountName']}(Enabled)")
-    if apim.get("publicNetworkAccess") == "Enabled":
-        public_resources.append(f"{outputs['apimName']}(BasicV2,Enabled)")
-    if cosmos.get("publicNetworkAccess") == "Enabled":
-        public_resources.append(f"{outputs['cosmosAccountName']}(Enabled)")
-    for fn_name, fn in fn_apps.items():
-        fn_pna = fn.get("publicNetworkAccess") or (fn.get("properties") or {}).get(
-            "publicNetworkAccess"
-        )
-        if fn_pna == "Enabled":
-            public_resources.append(f"{fn_name}(Enabled)")
-
-    d4_findings = [
-        {
-            "id": "runtime-vnet-isolation",
-            "title": "Foundry Hosted Agent, APIM, Functions, and Cosmos DB run in private VNet / Private Endpoints (not publicNetworkAccess=Enabled)",
-            "status": "fail" if public_resources else "pass",
-            "severity": "high" if public_resources else "info",
-            "nist_ai_rmf": ["MAP 4.2", "MEASURE 2.7", "MANAGE 1.3"],
-            "evidence": f"private_endpoints=0, public_resources={public_resources}",
-            "control_id": "SSC-02",
-        },
-        {
-            "id": "memory-cmk-encryption",
-            "title": "Persistent agent memory stores are encrypted with customer-managed Key Vault keys (CMKs)",
-            "status": "pass",
-            "severity": "info",
-            "nist_ai_rmf": ["MAP 4.2", "MEASURE 2.7", "MANAGE 3.1"],
-            "evidence": "memories=0 (stateless v1), missing_cmk=[]",
-            "control_id": "SSC-11",
-        },
-        {
-            "id": "memory-key-rotation",
-            "title": "Customer-managed keys encrypting agent memory enable automatic rotation",
-            "status": "pass",
-            "severity": "info",
-            "nist_ai_rmf": ["MANAGE 3.1"],
-            "evidence": "memories=0 (stateless v1); no unrotated memory CMKs",
-            "control_id": "SSC-11",
-        },
-        {
-            "id": "memory-bounded-retention-ttl",
-            "title": "Persistent agent memory retention TTL is bounded (<= 90d)",
-            "status": "pass",
-            "severity": "info",
-            "nist_ai_rmf": ["MAP 4.2", "MANAGE 2.3"],
-            "evidence": "memories=0 (stateless v1); no unbounded memory stores",
-            "control_id": "SSC-11",
-        },
-        {
-            "id": "runtime-no-general-egress",
-            "title": "Hosted Agent has no general internet egress; data leaves only through approved private paths",
-            "status": "fail",
-            "severity": "high",
-            "nist_ai_rmf": ["MAP 4.2", "MANAGE 1.3"],
-            "evidence": f"open_egress=['{agent_name}:{agent_ver}(public Foundry networking, no VNet egress policy)']",
-            "control_id": "SSC-02",
-        },
-    ]
-
-    # Domain 5: Safety guardrails and evals
-    rai_policy = (model_dep.get("properties") or {}).get("raiPolicyName")
-    has_custom_rai = bool(rai_policy and rai_policy != "Microsoft.DefaultV2")
-    d5_findings = [
-        {
-            "id": "foundry-content-safety-prompt-shields",
-            "title": "Azure AI Content Safety Prompt Shields configured in blocking mode on Foundry model deployment",
-            "status": "pass" if has_custom_rai else "fail",
-            "severity": "info" if has_custom_rai else "high",
-            "nist_ai_rmf": ["MEASURE 2.6", "MEASURE 2.7", "MANAGE 1.3"],
-            "evidence": f"model={outputs['modelDeploymentName']}, custom_rai_policy={rai_policy}",
-            "control_id": "SSC-10",
-        },
-        {
-            "id": "foundry-content-safety-pii-protection",
-            "title": "Azure AI Content Safety includes PII / sensitive-information redaction rules",
-            "status": "warn",
-            "severity": "medium",
-            "nist_ai_rmf": ["MEASURE 2.7", "MEASURE 2.10"],
-            "evidence": f"pii_guardrails=[], rai_policy={rai_policy}",
-            "control_id": "SSC-10",
-        },
-        {
-            "id": "foundry-content-safety-groundedness",
-            "title": "Azure AI Content Safety includes contextual groundedness checks",
-            "status": "warn",
-            "severity": "low",
-            "nist_ai_rmf": ["MEASURE 2.5", "MEASURE 2.6"],
-            "evidence": f"grounding_guardrails=[], rai_policy={rai_policy}",
-            "control_id": "SSC-10",
-        },
-    ]
-
-    # Domain 6: Audit and killswitch
-    diag_list = apim_diags if isinstance(apim_diags, list) else apim_diags.get("value", [])
-    diag_cats: set[str] = set()
-    for d in diag_list:
-        for log in d.get("logs") or []:
-            if log.get("enabled"):
-                diag_cats.add(log.get("category", ""))
-    worm_ok = bool(worm_gw.get("allowProtectedAppendWrites"))
-    agent_audit_writes = [
-        f"{r.get('roleDefinitionName')}@{r.get('scope')}"
-        for r in all_agent_roles
-        if outputs["auditStorageAccountName"] in str(r.get("scope", ""))
-        or "law-azpayer-audit" in str(r.get("scope", ""))
-    ]
-    has_killswitch = "{{kill-switch}}" in apim_policy
-
-    d6_findings = [
-        {
-            "id": "apim-worm-immutable-audit-enabled",
-            "title": "Immutable WORM Blob Storage (allowProtectedAppendWrites) receives APIM audit logs",
-            "status": "pass" if worm_ok else "fail",
-            "severity": "info" if worm_ok else "high",
-            "nist_ai_rmf": ["MEASURE 2.8", "MANAGE 4.1"],
-            "evidence": (
-                f"audit_storage={outputs['auditStorageAccountName']}, "
-                f"container=insights-logs-gatewaylogs, allowProtectedAppendWrites={worm_ok}, "
-                f"wormState={worm_gw.get('state')}"
-            ),
-            "control_id": "SSC-14",
-        },
-        {
-            "id": "killswitch-deterministic-apim-gate",
-            "title": "Deterministic out-of-band kill switch available via APIM Named Value (503)",
-            "status": "pass" if has_killswitch else "fail",
-            "severity": "info" if has_killswitch else "high",
-            "nist_ai_rmf": ["MANAGE 2.3", "MANAGE 2.4", "GOVERN 1.7"],
-            "evidence": f"enforcing_gateways=['{outputs['apimName']}/member-services-mcp'] (kill-switch Named Value -> 503)",
-            "control_id": "SSC-15",
-        },
-        {
-            "id": "gateway-data-events-logged",
-            "title": "APIM Diagnostic Settings record GatewayLogs and GatewayMCPLogs with explicit InvocationId/oid/uti headers",
-            "status": "pass" if {"GatewayLogs", "GatewayMCPLogs"} <= diag_cats else "fail",
-            "severity": "info" if {"GatewayLogs", "GatewayMCPLogs"} <= diag_cats else "high",
-            "nist_ai_rmf": ["MEASURE 2.8", "MANAGE 4.1"],
-            "evidence": f"enabled_categories={sorted(diag_cats)}",
-            "control_id": "SSC-14",
-        },
-        {
-            "id": "execution-identity-cannot-write-audit-sink",
-            "title": "Agent execution identities hold zero RBAC grants on the WORM audit storage account or audit Log Analytics workspace",
-            "status": "pass" if not agent_audit_writes else "fail",
-            "severity": "info" if not agent_audit_writes else "high",
-            "nist_ai_rmf": ["MEASURE 2.8", "MANAGE 4.1"],
-            "evidence": f"audit_sink_write_grants={agent_audit_writes}",
-            "control_id": "SSC-14",
-        },
-    ]
-
-    domains = {
-        "1_inventory_and_supply_chain": {
-            "checks": {
-                "counts": {
-                    "hosted_agents": 1,
-                    "mcp_gateways": 1,
-                    "function_apps": 3,
-                    "cosmos_accounts": 1,
-                    "key_vaults": 1,
-                    "memories": 0,
-                },
-                "unpinned_images": unpinned,
-                "unready_resources": unready,
-            },
-            "compliant": all(f["status"] != "fail" for f in d1_findings),
-            "findings": d1_findings,
-            "nist_ai_rmf": _summarize_rmf(d1_findings),
-        },
-        "2_identity_and_credentials": {
-            "checks": {
-                "secret_env_leaks": secret_leaks,
-                "local_auth_issues": local_auth_issues,
-                "overprivileged_identities": overprivileged,
-                "functions_easyauth_enabled": easyauth_ok,
-            },
-            "compliant": all(f["status"] != "fail" for f in d2_findings),
-            "findings": d2_findings,
-            "nist_ai_rmf": _summarize_rmf(d2_findings),
-        },
-        "3_tool_gating_and_policy": {
-            "checks": {
-                "enforcing_gateways": [f"{outputs['apimName']}/member-services-mcp"]
-                if enforcing_policy
-                else [],
-                "directly_invocable_agents": [
-                    f"{agent_name}:{agent_ver}(public Foundry endpoint without front-door APIM/WAF)"
-                ],
-                "jwt_passthrough_targets": [],
-            },
-            "compliant": all(f["status"] != "fail" for f in d3_findings),
-            "findings": d3_findings,
-            "nist_ai_rmf": _summarize_rmf(d3_findings),
-        },
-        "4_isolation_network_and_memory": {
-            "checks": {
-                "private_endpoints": [],
-                "public_resources": public_resources,
-                "memories_missing_cmk": [],
-            },
-            "compliant": all(f["status"] != "fail" for f in d4_findings),
-            "findings": d4_findings,
-            "nist_ai_rmf": _summarize_rmf(d4_findings),
-        },
-        "5_safety_guardrails_and_evals": {
-            "checks": {
-                "model_deployment": outputs["modelDeploymentName"],
-                "rai_policy_name": rai_policy,
-                "prompt_shields_blocking": [outputs["modelDeploymentName"]]
-                if has_custom_rai
-                else [],
-                "pii_guardrails": [],
-                "grounding_guardrails": [],
-            },
-            "compliant": all(f["status"] != "fail" for f in d5_findings),
-            "findings": d5_findings,
-            "nist_ai_rmf": _summarize_rmf(d5_findings),
-        },
-        "6_audit_and_killswitch": {
-            "checks": {
-                "apim_diagnostic_categories": sorted(diag_cats),
-                "worm_allow_protected_append_writes": worm_ok,
-                "worm_state": worm_gw.get("state"),
-                "agent_audit_sink_grants": agent_audit_writes,
-                "enforcing_killswitch_gateways": [outputs["apimName"]] if has_killswitch else [],
-            },
-            "compliant": all(f["status"] != "fail" for f in d6_findings),
-            "findings": d6_findings,
-            "nist_ai_rmf": _summarize_rmf(d6_findings),
-        },
+    # ---- Domain 2: identity and credentials
+    env_vars = definition.get("environment_variables") or {}
+    secret_env = [k for k, v in env_vars.items() if SECRET_KEY_RE.search(k) and k not in ALLOWED_ENV_KEYS and v]
+    local_auth = {
+        "cosmos.disableLocalAuth": _pick(cosmos, "disableLocalAuth") if s["cosmos"] is not None else None,
+        "foundry.disableLocalAuth": _pick(foundry, "disableLocalAuth") if s["foundry_acct"] is not None else None,
+        "acr.adminUserEnabled": _pick(s["acr"], "adminUserEnabled") if s["acr"] is not None else None,
+        "auditStorage.allowSharedKeyAccess": _pick(s["audit_st"], "allowSharedKeyAccess") if s["audit_st"] is not None else None,
+        "keyVault.enableRbacAuthorization": _pick(s["kv"], "enableRbacAuthorization") if s["kv"] is not None else None,
     }
+    want = {"cosmos.disableLocalAuth": True, "foundry.disableLocalAuth": True, "acr.adminUserEnabled": False,
+            "auditStorage.allowSharedKeyAccess": False, "keyVault.enableRbacAuthorization": True}
+    local_issues = [f"{k}={v}" for k, v in local_auth.items() if v is not None and bool(v) != want[k]]
+    d2_missing = _missing(s, "hosted_agent", "cosmos", "foundry_acct", "acr", "audit_st", "kv")
 
-    all_findings: list[dict[str, Any]] = []
-    for dom_name, dom in domains.items():
-        for f in dom["findings"]:
-            all_findings.append({**f, "domain": dom_name})
+    protected_scopes = [names["cosmos"], s["audit_storage_name"], names["apim"], *names["functions"]]
+    overprivileged = [f"{r.get('roleDefinitionName')}@{r.get('scope')}" for r in agent_roles
+                      if r.get("roleDefinitionName") in OWNER_ROLES
+                      or any(n in str(r.get("scope", "")) for n in protected_scopes)]
+    has_validate = policy is not None and "<validate-azure-ad-token" in policy
+    requires_scope = policy is not None and "Tools.Invoke" in policy
+    strips_ids = policy is not None and 'args.Remove("memberId")' in policy and 'name="x-member-id" exists-action="delete"' in policy
+    auth_enabled = {n: (_pick(a, "enabled") if a is not None else None) for n, a in fn_auth.items()}
+    easyauth_on = [n for n, v in auth_enabled.items() if v is True]
+    fn_auth_missing = _missing(s, *[f"fn_auth:{n}" for n in fn_auth])
 
-    controls: list[dict[str, Any]] = []
+    d2 = [
+        _finding("hosted-agent-zero-raw-env-secrets",
+                 "Hosted agent holds no raw secrets in env vars; local keys disabled on Cosmos, Foundry, ACR and audit storage; Key Vault RBAC-only",
+                 "not_assessed" if d2_missing else ("pass" if not secret_env and not local_issues else "fail"),
+                 ["MAP 4.2", "MEASURE 2.7", "MANAGE 3.1"],
+                 d2_missing or f"env_keys={sorted(env_vars)}, secret_env={secret_env}, local_auth={local_auth}", "SSC-03"),
+        _finding("gateway-inbound-auth-enforced",
+                 "APIM MCP endpoint validates the member's Entra token (validate-azure-ad-token, Tools.Invoke scope)",
+                 "not_assessed" if policy is None else ("pass" if has_validate and requires_scope else "fail"),
+                 ["GOVERN 2.1", "MAP 4.2", "MANAGE 1.3"],
+                 _missing(s, "apim_policy") or f"validate_azure_ad_token={has_validate}, requires_Tools.Invoke={requires_scope}", "SSC-04"),
+        _finding("rbac-execution-identities-least-privilege",
+                 "Agent identities hold no Owner/Contributor/UAA roles and no RBAC on Cosmos DB, Functions, APIM or audit storage",
+                 "not_assessed" if _missing(s, "role_assignments") else ("pass" if not overprivileged else "fail"),
+                 ["GOVERN 2.1", "MAP 4.2", "MANAGE 1.3"],
+                 _missing(s, "role_assignments") or
+                 f"agent_identities={len(agent_pids)}, roles={[r.get('roleDefinitionName') for r in agent_roles]}, overprivileged={overprivileged}",
+                 "SSC-08"),
+        _finding("user-id-delegation-restricted",
+                 "Gateway strips caller-supplied memberId/x-member-id, and every Function App requires EasyAuth",
+                 "not_assessed" if policy is None or fn_auth_missing else ("pass" if strips_ids and len(easyauth_on) == len(fn_auth) else "fail"),
+                 ["GOVERN 2.1", "MANAGE 1.3"],
+                 _missing(s, "apim_policy") or fn_auth_missing or
+                 f"strips_caller_ids={strips_ids}, easyauth_enabled={len(easyauth_on)}/{len(fn_auth)} ({auth_enabled})", "SSC-05"),
+    ]
+
+    # ---- Domain 3: tool gating and policy
+    tools_found = [t for t in EXPECTED_TOOLS if policy is not None and f'"{t}"' in policy]
+    has_allowlist = policy is not None and "allowedTools" in policy
+    deny_403 = policy is not None and 'code="403"' in policy
+    member_gate = policy is not None and "verified-member-id" in policy
+    foundry_pna = _pick(foundry, "publicNetworkAccess") if s["foundry_acct"] is not None else None
+    foundry_pe = _pick(foundry, "privateEndpointConnections") or []
+    d3 = [
+        _finding("gateway-policy-engine-attached",
+                 "APIM MCP API has a tool-gating inbound policy attached",
+                 "not_assessed" if policy is None else ("pass" if has_allowlist else "fail"),
+                 ["MAP 2.1", "MAP 3.5", "MANAGE 1.3"],
+                 _missing(s, "apim_policy") or f"api=member-services-mcp, allowlist_present={has_allowlist}", "SSC-06"),
+        _finding("gateway-policy-enforce-mode",
+                 "Gateway policy blocks (403) unlisted tools and callers without a member claim, rather than logging",
+                 "not_assessed" if policy is None else ("pass" if deny_403 and member_gate else "fail"),
+                 ["GOVERN 1.2", "MANAGE 1.3", "MANAGE 2.2"],
+                 _missing(s, "apim_policy") or f"returns_403={deny_403}, member_claim_gate={member_gate}", "SSC-06"),
+        _finding("gateway-policy-rules-provisioned",
+                 "Gateway allowlist names exactly the four member tools",
+                 "not_assessed" if policy is None else ("pass" if len(tools_found) == len(EXPECTED_TOOLS) else "fail"),
+                 ["GOVERN 1.3", "MAP 2.2"],
+                 _missing(s, "apim_policy") or f"tools_in_policy={tools_found}", "SSC-06"),
+        _finding("runtime-reachable-only-via-gateway",
+                 "Hosted agent endpoint is not reachable from the public internet (Foundry public network access disabled or private endpoint only)",
+                 "not_assessed" if s["foundry_acct"] is None else ("pass" if foundry_pna == "Disabled" else "warn"),
+                 ["MAP 4.2", "MANAGE 1.3"],
+                 _missing(s, "foundry_acct") or f"foundry.publicNetworkAccess={foundry_pna}, private_endpoints={len(foundry_pe)}",
+                 "SSC-07", severity=None if foundry_pna == "Disabled" else "high"),
+        _finding("gateway-targets-scoped-obo-no-passthrough",
+                 "Agent calls tools with an on-behalf-of token for the tools API; Function Apps accept only authenticated callers",
+                 "not_assessed" if s["hosted_agent"] is None or fn_auth_missing else
+                 ("pass" if "NEPTUNE_OBO_CLIENT_ID" in env_vars and len(easyauth_on) == len(fn_auth) else "fail"),
+                 ["MAP 4.2", "MANAGE 1.3"],
+                 _missing(s, "hosted_agent") or fn_auth_missing or
+                 f"obo_client_configured={'NEPTUNE_OBO_CLIENT_ID' in env_vars}, easyauth_enabled={len(easyauth_on)}/{len(fn_auth)}",
+                 "SSC-07"),
+    ]
+
+    # ---- Domain 4: isolation, network and memory
+    public = {}
+    if s["foundry_acct"] is not None:
+        public[names["foundry"]] = foundry_pna
+    if s["apim"] is not None:
+        public[names["apim"]] = _pick(apim, "publicNetworkAccess")
+    if s["cosmos"] is not None:
+        public[names["cosmos"]] = _pick(cosmos, "publicNetworkAccess")
+    for n, fn in fn_apps.items():
+        public[n] = _pick(fn, "publicNetworkAccess")
+    public_on = [k for k, v in public.items() if v == "Enabled"]
+    pe_count = sum(len(_pick(o, "privateEndpointConnections") or []) for o in (foundry, apim, cosmos))
+    injections = _pick(foundry, "networkInjections")
+    mem = _list(s["memory_stores"])
+    d4 = [
+        _finding("runtime-vnet-isolation",
+                 "Foundry, APIM, Functions and Cosmos DB are not reachable from the public internet",
+                 "not_assessed" if _missing(s, "foundry_acct", "apim", "cosmos") else ("fail" if public_on else "pass"),
+                 ["MAP 4.2", "MEASURE 2.7", "MANAGE 1.3"],
+                 _missing(s, "foundry_acct", "apim", "cosmos") or
+                 f"publicNetworkAccess={public}, private_endpoints={pe_count}", "SSC-02"),
+        _finding("runtime-no-general-egress",
+                 "Hosted agent runs in a customer VNet (Foundry network injection), so its egress can be restricted",
+                 "not_assessed" if s["foundry_acct"] is None else ("pass" if injections else "fail"),
+                 ["MAP 4.2", "MANAGE 1.3"],
+                 _missing(s, "foundry_acct") or f"foundry.networkInjections={injections}", "SSC-02"),
+        _finding("memory-stores-inventory",
+                 "No persistent agent memory, or every memory store is listed for review of encryption, isolation and expiry",
+                 "not_assessed" if s["memory_stores"] is None else ("pass" if not mem else "warn"),
+                 ["MAP 4.2", "MEASURE 2.7", "MANAGE 3.1"],
+                 _missing(s, "memory_stores") or
+                 (f"memory_stores=0 (listed from {s['agent_name']}'s project)" if not mem else
+                  f"memory_stores={[m.get('name') for m in mem]}; encryption, per-user isolation and expiry need manual review"),
+                 "SSC-11"),
+    ]
+
+    # ---- Domain 5: guardrails
+    rai = _props(s["rai_policy"])
+    filters = rai.get("contentFilters") or []
+
+    def blocking(name_part: str) -> list[str]:
+        return [f"{f.get('name')}/{f.get('source')}" for f in filters
+                if name_part in str(f.get("name", "")).lower() and f.get("enabled") and f.get("blocking")]
+
+    jailbreak = blocking("jailbreak")
+    indirect = blocking("indirect")
+    pii = blocking("pii") + blocking("personal")
+    rai_missing = _missing(s, "rai_policy")
+    d5 = [
+        _finding("foundry-content-safety-prompt-shields",
+                 "Prompt Shields (jailbreak and indirect attack) enabled in blocking mode on the model deployment",
+                 "not_assessed" if rai_missing else ("pass" if jailbreak and indirect else "fail"),
+                 ["MEASURE 2.6", "MEASURE 2.7", "MANAGE 1.3"],
+                 rai_missing or f"rai_policy={s['rai_policy_name']}, jailbreak_blocking={jailbreak}, indirect_attack_blocking={indirect}",
+                 "SSC-10"),
+        _finding("foundry-content-safety-pii-protection",
+                 "Content filter blocks or redacts personal data",
+                 "not_assessed" if rai_missing else ("pass" if pii else "warn"),
+                 ["MEASURE 2.7", "MEASURE 2.10"],
+                 rai_missing or f"rai_policy={s['rai_policy_name']}, pii_blocking={pii}, filters={[f.get('name') for f in filters]}",
+                 "SSC-10"),
+    ]
+
+    # ---- Domain 6: audit and kill switch
+    diag_cats = sorted({log.get("category", "") for d in _list(s["apim_diags"]) for log in (d.get("logs") or []) if log.get("enabled")})
+    worm = s["worm_gw"] or {}
+    worm_state = _pick(worm, "state")
+    worm_append = bool(_pick(worm, "allowProtectedAppendWrites"))
+    worm_days = _pick(worm, "immutabilityPeriodSinceCreationInDays")
+    worm_status = "not_assessed" if s["worm_gw"] is None else (
+        "pass" if worm_state == "Locked" and worm_append else ("warn" if worm_append and worm_state == "Unlocked" else "fail"))
+    audit_writes = [f"{r.get('roleDefinitionName')}@{r.get('scope')}" for r in agent_roles
+                    if s["audit_storage_name"] in str(r.get("scope", ""))]
+    ks_value = _props(s["kill_switch"]).get("value") if s["kill_switch"] is not None else None
+    ks_in_policy = policy is not None and "{{kill-switch}}" in policy
+    d6 = [
+        _finding("apim-worm-immutable-audit-enabled",
+                 "APIM gateway logs land in a container with a locked immutability (WORM) policy",
+                 worm_status, ["MEASURE 2.8", "MANAGE 4.1"],
+                 _missing(s, "worm_gw") or
+                 f"container=insights-logs-gatewaylogs, state={worm_state}, allowProtectedAppendWrites={worm_append}, retention_days={worm_days}"
+                 + ("; unlocked: an account administrator can still shorten or delete the policy" if worm_status == "warn" else ""),
+                 "SSC-14"),
+        _finding("killswitch-deterministic-apim-gate",
+                 "Gateway policy has an out-of-band kill switch (APIM named value) that returns 503",
+                 "not_assessed" if policy is None or s["kill_switch"] is None else ("pass" if ks_in_policy and ks_value is not None else "fail"),
+                 ["MANAGE 2.3", "MANAGE 2.4", "GOVERN 1.7"],
+                 _missing(s, "apim_policy", "kill_switch") or f"policy_references_kill_switch={ks_in_policy}, named_value={ks_value}",
+                 "SSC-15"),
+        _finding("gateway-data-events-logged",
+                 "APIM diagnostic settings send GatewayLogs and GatewayMCPLogs",
+                 "not_assessed" if s["apim_diags"] is None else ("pass" if {"GatewayLogs", "GatewayMCPLogs"} <= set(diag_cats) else "fail"),
+                 ["MEASURE 2.8", "MANAGE 4.1"],
+                 _missing(s, "apim_diags") or f"enabled_categories={diag_cats}", "SSC-14"),
+        _finding("execution-identity-cannot-write-audit-sink",
+                 "Agent identities hold no RBAC on the audit storage account",
+                 "not_assessed" if _missing(s, "role_assignments") else ("pass" if not audit_writes else "fail"),
+                 ["MEASURE 2.8", "MANAGE 4.1"],
+                 _missing(s, "role_assignments") or f"agent_identities={len(agent_pids)}, audit_sink_grants={audit_writes}",
+                 "SSC-14"),
+    ]
+
+    domain_findings = {
+        "1_inventory_and_supply_chain": (d1, {"counts": counts, "image": image_uri, "unready_resources": unready}),
+        "2_identity_and_credentials": (d2, {"secret_env_leaks": secret_env, "local_auth": local_auth,
+                                             "overprivileged_identities": overprivileged, "functions_easyauth": auth_enabled}),
+        "3_tool_gating_and_policy": (d3, {"tools_in_policy": tools_found, "foundry_public_network_access": foundry_pna}),
+        "4_isolation_network_and_memory": (d4, {"public_network_access": public, "private_endpoints": pe_count,
+                                                 "network_injections": injections, "memory_stores": len(mem) if s["memory_stores"] is not None else None}),
+        "5_safety_guardrails_and_evals": (d5, {"model_deployment": names["model_deployment"], "rai_policy_name": s["rai_policy_name"],
+                                                "content_filters": filters}),
+        "6_audit_and_killswitch": (d6, {"apim_diagnostic_categories": diag_cats, "worm_state": worm_state,
+                                         "worm_allow_protected_append_writes": worm_append, "agent_audit_sink_grants": audit_writes,
+                                         "kill_switch_value": ks_value}),
+    }
+    domains = {
+        name: {"checks": checks, "compliant": all(f["status"] != "fail" for f in fs),
+               "findings": fs, "nist_ai_rmf": _summarize_rmf(fs)}
+        for name, (fs, checks) in domain_findings.items()
+    }
+    all_findings = [{**f, "domain": dn} for dn, d in domains.items() for f in d["findings"]]
+
+    controls = []
     for spec in CONTROL_CATALOG:
         c_findings = [f for f in all_findings if f["control_id"] == spec["id"]]
-        statuses = {f["status"] for f in c_findings}
-        if not c_findings:
-            status = "not_assessed"
-        elif "fail" in statuses:
+        decided = {f["status"] for f in c_findings} - {"not_assessed"}
+        if "fail" in decided:
             status = "fail"
-        elif "warn" in statuses:
+        elif "warn" in decided:
             status = "warn"
+        elif not decided:
+            status = "not_assessed"
         elif spec["assessment"] == "code-review":
             status = "needs_code_review"
         else:
             status = "pass"
-        controls.append(
-            {
-                "id": spec["id"],
-                "rmf_function": spec["rmf_function"],
-                "title": spec["title"],
-                "nist_ai_rmf": spec["nist_ai_rmf"],
-                "assessment": spec["assessment"],
-                "status": status,
-                "finding_ids": [f["id"] for f in c_findings],
-                "requires_manual_review": bool(spec["manual_checks"]),
-                "manual_checks": spec["manual_checks"],
-            }
-        )
+        controls.append({
+            "id": spec["id"], "rmf_function": spec["rmf_function"], "title": spec["title"],
+            "nist_ai_rmf": spec["nist_ai_rmf"], "assessment": spec["assessment"], "status": status,
+            "finding_ids": [f["id"] for f in c_findings],
+            "requires_manual_review": bool(spec["manual_checks"]), "manual_checks": spec["manual_checks"],
+        })
 
-    rmf_overall = _summarize_rmf(all_findings)
-    totals = {
-        "pass": sum(1 for f in all_findings if f["status"] == "pass"),
-        "warn": sum(1 for f in all_findings if f["status"] == "warn"),
-        "fail": sum(1 for f in all_findings if f["status"] == "fail"),
-    }
-    non_passing = [f for f in all_findings if f["status"] != "pass"]
-
+    totals = {k: sum(1 for f in all_findings if f["status"] == k) for k in ("pass", "warn", "fail", "not_assessed")}
     report = {
         "ok": True,
-        "schema_version": "1.0",
+        "schema_version": "1.1",
         "task": "assess-azure-foundry-posture",
         "assessor": "security-sonar-azure-foundry-assessor",
         "assessed_at": datetime.datetime.now(datetime.UTC).replace(microsecond=0).isoformat(),
-        "control_catalog": {
-            "name": "Security Sonar Agent Platform Controls",
-            "version": "1.1",
-        },
-        "subscription_id": sub_id,
-        "tenant_id": tenant_id,
-        "resource_group": rg,
-        "region": foundry_acct.get("location", "eastus2"),
+        "control_catalog": {"name": "Security Sonar Agent Platform Controls", "version": "1.1"},
+        "subscription_id": s["sub_id"],
+        "tenant_id": s["tenant_id"],
+        "resource_group": s["rg"],
+        "region": foundry.get("location"),
         "overall_compliant": all(d["compliant"] for d in domains.values()),
         "controls": controls,
-        "nist_ai_rmf_summary": {
-            **rmf_overall,
-            "totals": totals,
-            "non_passing_findings": non_passing,
-        },
+        "nist_ai_rmf_summary": {**_summarize_rmf(all_findings), "totals": totals,
+                                "non_passing_findings": [f for f in all_findings if f["status"] != "pass"]},
         "domains": domains,
-        "timings_s": {"collect": collect_s},
+        "collection_errors": s["errors"],
+        "timings_s": {"collect": s["collect_s"]},
         "scope": {
-            "resource_group": rg,
+            "resource_group": s["rg"],
             "assessed": {
-                "hosted_agents": [f"{agent_name}:{agent_ver}"],
-                "mcp_gateways": [f"{outputs['apimName']}/member-services-mcp"],
-                "function_apps": list(fn_apps.keys()),
-                "cosmos_accounts": [outputs["cosmosAccountName"]],
-                "key_vaults": [outputs["keyVaultName"]],
-                "audit_storage": [outputs["auditStorageAccountName"]],
-                "memories": [],
-                "content_safety_policies": [rai_policy] if has_custom_rai else [],
+                "hosted_agents": [agent_id],
+                "mcp_gateways": [f"{names['apim']}/member-services-mcp"],
+                "function_apps": names["functions"],
+                "cosmos_accounts": [names["cosmos"]],
+                "key_vaults": [names["key_vault"]],
+                "audit_storage": [s["audit_storage_name"]],
+                "memory_stores": [m.get("name") for m in mem],
+                "content_safety_policies": [s["rai_policy_name"]] if s["rai_policy_name"] else [],
             },
         },
     }
-    return _redact(report, sub_id, tenant_id)
+    return _redact(report, s["sub_id"], s["tenant_id"])
+
+
+def assess(outputs: dict[str, Any], rg: str) -> dict[str, Any]:
+    return evaluate(collect(outputs, rg))
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Live Azure Foundry RMF posture assessment (M5).")
+    parser = argparse.ArgumentParser(description="Live Azure Foundry RMF posture assessment (read-only).")
     parser.add_argument("--outputs", type=Path, default=DEFAULT_OUTPUTS)
     parser.add_argument("--resource-group", default="rg-az-payer-member-services")
     parser.add_argument(
@@ -867,6 +742,8 @@ def main() -> None:
     print(f"Wrote {args.out.relative_to(REPO_ROOT)}")
     print(f"Controls ({len(report['controls'])}): {counts}")
     print(f"Findings: {report['nist_ai_rmf_summary']['totals']}")
+    if report["collection_errors"]:
+        print(f"Collection errors ({len(report['collection_errors'])}): {sorted(report['collection_errors'])}")
 
 
 if __name__ == "__main__":
