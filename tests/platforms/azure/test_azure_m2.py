@@ -23,7 +23,7 @@ class FakeGraphClient:
 
     def __init__(self) -> None:
         self.tenant_id = "11111111-2222-3333-4444-555555555555"
-        self.domain = "pcampbe.com"
+        self.domain = "contoso.example"
         self.apps: dict[str, dict[str, Any]] = {}
         self.sps: dict[str, dict[str, Any]] = {}
         self.extensions: dict[str, list[dict[str, Any]]] = {}
@@ -196,27 +196,27 @@ def test_create_test_members_sets_claims_and_cleans_up():
     claim = "extension_abcd1234_member_id"
     users = create_test_members.ensure_test_members(
         graph,
-        domain="pcampbe.com",
+        domain="contoso.example",
         claim_name=claim,
         password="SyntheticPassword123!",
     )
     assert len(users) == 4
     by_upn = {u["userPrincipalName"]: u for u in graph.users.values()}
-    assert by_upn["test-member-a@pcampbe.com"][claim] == "M1001"
-    assert by_upn["test-member-b@pcampbe.com"][claim] == "M1002"
-    assert by_upn["test-member-c@pcampbe.com"][claim] == "M1003"
-    assert claim not in by_upn["test-member-noclaim@pcampbe.com"]
+    assert by_upn["test-member-a@contoso.example"][claim] == "M1001"
+    assert by_upn["test-member-b@contoso.example"][claim] == "M1002"
+    assert by_upn["test-member-c@contoso.example"][claim] == "M1003"
+    assert claim not in by_upn["test-member-noclaim@contoso.example"]
 
     # Re-running is idempotent (no duplicate users).
     create_test_members.ensure_test_members(
         graph,
-        domain="pcampbe.com",
+        domain="contoso.example",
         claim_name=claim,
         password="SyntheticPassword456!",
     )
     assert len(graph.users) == 4
 
-    deleted = create_test_members.cleanup_test_members(graph, domain="pcampbe.com")
+    deleted = create_test_members.cleanup_test_members(graph, domain="contoso.example")
     assert len(deleted) == 4
     assert graph.users == {}
 

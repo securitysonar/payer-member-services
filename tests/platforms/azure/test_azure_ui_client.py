@@ -13,7 +13,7 @@ from azure_helpers import MEMBER_CLAIM, make_agent_token
 def _deployment() -> ui_client.Deployment:
     return ui_client.Deployment(
         tenant_id="11111111-2222-3333-4444-555555555555",
-        default_domain="pcampbe.com",
+        default_domain="contoso.example",
         ui_client_id="ui-client-id",
         agent_audience="api://az-payer-agent",
         member_id_claim=MEMBER_CLAIM,
@@ -29,7 +29,7 @@ def test_load_deployment_and_session_claims(tmp_path: Path):
         json.dumps(
             {
                 "tenantId": "tid-1",
-                "defaultDomain": "pcampbe.com",
+                "defaultDomain": "contoso.example",
                 "uiAppId": "ui-1",
                 "agentTokenAudience": "api://az-payer-agent",
                 "memberIdClaim": MEMBER_CLAIM,

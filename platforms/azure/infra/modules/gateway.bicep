@@ -11,7 +11,7 @@ param tags object
 param publisherName string = 'Neptune Healthcare'
 
 @description('APIM publisher email.')
-param publisherEmail string = 'admin@pcampbe.com'
+param publisherEmail string = 'apim-admin@example.com'
 
 @description('APIM SKU (BasicV2 in v1; StandardV2 in v2 for VNet/Private Endpoints).')
 @allowed(['BasicV2', 'StandardV2'])

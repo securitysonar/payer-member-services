@@ -51,7 +51,7 @@ param wormRetentionDays int = 1
 param modelDeploymentName string = 'gpt-4.1'
 
 @description('APIM publisher email.')
-param publisherEmail string = 'admin@pcampbe.com'
+param publisherEmail string = 'apim-admin@example.com'
 
 var suffix = take(uniqueString(resourceGroup().id), 8)
 var commonTags = {

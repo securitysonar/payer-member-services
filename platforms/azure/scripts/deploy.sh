@@ -3,6 +3,7 @@ set -euo pipefail
 
 # Deploy M1+M2 Azure infrastructure, Entra ID apps, Function code, and Cosmos seed data.
 # Usage: ./scripts/deploy.sh [resource-group] [location]
+# Set APIM_PUBLISHER_EMAIL to your own address for APIM notifications (default: a placeholder).
 
 RG="${1:-rg-az-payer-member-services}"
 LOCATION="${2:-eastus2}"
@@ -32,6 +33,7 @@ BICEP_OUT=$(az deployment group create \
                memberIdClaim="$MEMBER_ID_CLAIM" \
                toolsAppId="$TOOLS_APP_ID" \
                functionsBackendClientId="$FUNC_BACKEND_CLIENT_ID" \
+               publisherEmail="${APIM_PUBLISHER_EMAIL:-apim-admin@example.com}" \
   --query properties.outputs \
   -o json)
 
