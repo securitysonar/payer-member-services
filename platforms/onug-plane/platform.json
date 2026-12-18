@@ -1,0 +1,11 @@
+{
+  "name": "onug-plane",
+  "display_name": "ONUG Agentic AI Overlay (AOMC / DGX Spark ARM64)",
+  "status": "planned",
+  "iac": "Docker Compose / Kubernetes (linux/arm64 & linux/amd64, air-gap capable)",
+  "idp": "Local OIDC (Keycloak/Dex) + SPIFFE/SPIRE Workload Attestation",
+  "agent_runtime": "Containerized Python Agent + Local OpenAI-Compatible Inference (DGX Spark vLLM / NIM / NemoClaw)",
+  "gateway": "Envoy / MCP Gateway + OPA or Cedar PDP (ENFORCE / controls-on|controls-off toggle)",
+  "datastore": "PostgreSQL (per-service roles + Row-Level Security on member_id)",
+  "audit_sink": "Gateway Audit Sink -> MinIO Object Lock (WORM) + Tamper-Evident Join"
+}

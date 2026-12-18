@@ -1,0 +1,4 @@
+azure-cosmos>=4.9
+azure-functions>=1.21
+azure-identity>=1.21
+pyjwt[crypto]>=2.10

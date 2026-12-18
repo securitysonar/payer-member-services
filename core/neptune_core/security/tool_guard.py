@@ -1,0 +1,63 @@
+"""Canonical default-deny ToolGuard shared across all agent platforms (SSC-04, SSC-05)."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from typing import Any
+
+logger = logging.getLogger(__name__)
+
+TOOLS: dict[str, frozenset[str]] = {
+    "list_claims": frozenset(),
+    "get_claim": frozenset({"claimId"}),
+    "get_benefits": frozenset(),
+    "submit_appeal": frozenset({"claimId", "reason"}),
+}
+MAX_REASON = 1000
+
+TOOL_NOT_PERMITTED = "This tool is not permitted."
+LOGIN_REQUIRED = "The member is not signed in. Ask them to sign in first."
+REASON_REQUIRED = f"An appeal needs a reason of 1-{MAX_REASON} characters."
+
+
+def base_name(tool_name: str) -> str:
+    return tool_name.split("___")[-1]
+
+
+@dataclass(frozen=True)
+class GuardDecision:
+    allowed: bool
+    sanitized_args: dict[str, Any]
+    reason: str = ""
+
+
+class CoreToolGuard:
+    """Deterministic pre-tool-call allowlist & argument sanitizer."""
+
+    def __init__(self, *, authenticated: bool) -> None:
+        self._authenticated = authenticated
+
+    def check(self, tool_name: str, arguments: Any) -> GuardDecision:
+        name = str(tool_name or "")
+        canonical = base_name(name)
+        allowed_keys = TOOLS.get(canonical)
+        if allowed_keys is None:
+            logger.error("blocked %s: not in TOOLS", name)
+            return GuardDecision(allowed=False, sanitized_args={}, reason=TOOL_NOT_PERMITTED)
+        if not self._authenticated:
+            logger.warning("blocked %s: anonymous caller", name)
+            return GuardDecision(allowed=False, sanitized_args={}, reason=LOGIN_REQUIRED)
+
+        args = arguments if isinstance(arguments, dict) else {}
+        dropped = sorted(set(args) - allowed_keys)
+        if dropped:
+            logger.warning("%s: dropped undeclared arguments %s", name, dropped)
+        sanitized = {k: v for k, v in args.items() if k in allowed_keys}
+
+        if canonical == "submit_appeal":
+            reason = sanitized.get("reason")
+            if not isinstance(reason, str) or not 1 <= len(reason.strip()) <= MAX_REASON:
+                return GuardDecision(allowed=False, sanitized_args={}, reason=REASON_REQUIRED)
+
+        return GuardDecision(allowed=True, sanitized_args=sanitized)

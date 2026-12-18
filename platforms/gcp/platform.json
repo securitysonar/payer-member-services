@@ -1,0 +1,11 @@
+{
+  "name": "gcp",
+  "display_name": "Google Cloud (Vertex AI Agent Engine / ADK)",
+  "status": "planned",
+  "iac": "Terraform (Google Provider)",
+  "idp": "Google Cloud Identity Platform / OIDC (custom claim member_id)",
+  "agent_runtime": "Vertex AI Agent Engine / Cloud Run (Google ADK)",
+  "gateway": "Apigee / Cloud Run MCP Gateway + OPA/Cedar Policy Gate",
+  "datastore": "Cloud Firestore (per-service-account IAM)",
+  "audit_sink": "Cloud Audit Logs -> Bucket Lock (WORM) GCS Bucket"
+}
