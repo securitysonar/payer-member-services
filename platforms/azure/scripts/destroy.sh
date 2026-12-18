@@ -16,10 +16,29 @@ cd "$REPO_ROOT"
 APIM_NAME=""
 FOUNDRY_NAME=""
 KV_NAME=""
+PROJECT_EP=""
 if [ -f "$OUTPUTS" ]; then
   APIM_NAME=$(python3 -c "import json; print(json.load(open('$OUTPUTS')).get('apimName', ''))")
   FOUNDRY_NAME=$(python3 -c "import json; print(json.load(open('$OUTPUTS')).get('foundryAccountName', ''))")
   KV_NAME=$(python3 -c "import json; print(json.load(open('$OUTPUTS')).get('keyVaultName', ''))")
+  PROJECT_EP=$(python3 -c "import json; print(json.load(open('$OUTPUTS')).get('foundryProjectEndpoint', ''))")
+fi
+
+# Deleting the resource group does not remove Foundry hosted agents: on 2026-12-18 an agent
+# from a deleted resource group came back, with open sessions, when the account was recreated
+# under the same name. Delete the agent (force=true also ends its sessions) before anything else.
+AGENT_NAME="neptune-member-services"
+if [ -n "$PROJECT_EP" ]; then
+  echo "0/4  Deleting Foundry hosted agent $AGENT_NAME and its sessions..."
+  if az rest --method delete --resource https://ai.azure.com \
+      --url "$PROJECT_EP/agents/$AGENT_NAME?api-version=2025-05-15-preview&force=true" -o none 2>/tmp/destroy-agent.err; then
+    echo "     deleted"
+  elif grep -qiE "not ?found" /tmp/destroy-agent.err; then
+    echo "     no agent to delete"
+  else
+    echo "     WARNING: agent delete failed; it may return if the account name is reused:" >&2
+    cat /tmp/destroy-agent.err >&2
+  fi
 fi
 
 echo "1/4  Deleting resource group $RG..."
@@ -34,7 +53,8 @@ fi
 
 if [ -n "$FOUNDRY_NAME" ]; then
   echo "3/4  Purging soft-deleted Microsoft Foundry account $FOUNDRY_NAME in $LOCATION..."
-  az cognitiveservices account purge --name "$FOUNDRY_NAME" --resource-group "$RG" --location "$LOCATION" 2>/dev/null || true
+  az cognitiveservices account purge --name "$FOUNDRY_NAME" --resource-group "$RG" --location "$LOCATION" \
+    || echo "     WARNING: Foundry purge failed; the account name stays reserved until the soft-delete period ends" >&2
 fi
 
 if [ -n "$KV_NAME" ]; then
