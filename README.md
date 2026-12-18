@@ -9,6 +9,76 @@ Sonar Agent Platform Controls (`SSC-01`–`SSC-15`) and NIST AI RMF 1.0.
 All member, plan, and claims data is synthetic and shared from a single source
 of truth in [`core/neptune_core/seed/`](core/neptune_core/seed/).
 
+## Goal
+
+Managed agent platforms make it easy to put an AI agent in front of customer
+records. The hard question is whether the customer's identity is checked all
+the way to the data, or whether the agent reads records with its own service
+account and the only thing keeping one member out of another's claims is the
+agent behaving.
+
+This agent exists to answer that question the same way on every platform. It is
+deliberately small: a signed-in member asks about their own claims and benefits
+and can file an appeal on one of their own claims. Everything else is held
+constant (the synthetic members, the tools, the attacks, the proof script) so
+that differences in the results come from the platform's own controls, not
+from the workload.
+
+## The Agent Platform RMF series
+
+This repository is the reference workload for the Agent Platform RMF series on
+[securitysonar.com](https://securitysonar.com/research/). Each part deploys
+this agent on one managed platform the way that platform intends it to be
+built, with its own identity provider, gateway, policy engine, workload
+identity and audit trail, runs the same assessment, publishes the scorecard,
+and tears the deployment down.
+
+| Part | Platform | Code |
+|---|---|---|
+| [Part 1](https://securitysonar.com/research/approving-ai-agents-faster-than-you-can-review-them/): the assessment and the fifteen controls | Platform-neutral | — |
+| [Part 1.5](https://securitysonar.com/briefs/prove-the-members-identity-reaches-the-data/): brief for security leaders on identity reaching the data | Platform-neutral | — |
+| Part 2 (coming) | AWS Bedrock AgentCore | [`platforms/aws/`](platforms/aws/) |
+| Part 3 (planned) | Azure AI Foundry | [`platforms/azure/`](platforms/azure/) |
+| Part 4 (planned) | Google Vertex AI | [`platforms/gcp/`](platforms/gcp/) |
+| Part 5 (planned) | CrewAI on OCI | [`platforms/oci/`](platforms/oci/) |
+
+`platforms/onug-plane/` is a self-hosted build of the same agent and is not yet
+scheduled in the series.
+
+## How the controls are judged
+
+The Security Sonar Agent Platform Controls (`SSC-01` to `SSC-15`) map to the
+four NIST AI RMF functions and are the same on every platform. Each control is
+judged on two kinds of evidence:
+
+- **In place:** the configuration that puts the control there, such as a
+  policy engine attached in enforcing mode or a back end that accepts calls
+  only through the gateway.
+- **Holding:** a test or record that would look different if the control had
+  failed, such as a request for another member's claim that comes back "not
+  found", a direct call around the gateway that is refused, or an audit trail
+  that accounts for every read.
+
+A control counts as proven only when both exist. A read-only configuration scan
+can decide five of the fifteen controls on its own; the rest need a code
+review, a test, or a record someone has to produce. A scan can also be wrong in
+both directions, passing a control that fails under test or warning on one that
+holds, so every scorecard in the series says how each control was decided.
+
+Two rules follow from that, and this repository is built around them:
+
+- The holding evidence comes from outside the thing being tested. The SSC-07
+  proof runs its attacks with no model in the loop, so a model that happens to
+  refuse can't stand in for a control that would have stopped the request.
+- The record has to be one the agent can't write. Every back-end read is joined
+  to the platform's own gateway log, stored where neither the agent nor the
+  back ends can change it, and a read with no matching gateway record is treated
+  as a bypass.
+
+The full catalog, with the evidence asked for under each control and the risk
+score used to decide which agents to harden first, is in
+[Part 1](https://securitysonar.com/research/approving-ai-agents-faster-than-you-can-review-them/).
+
 ## Supported Platforms
 
 | Platform | Status | IaC | Agent Runtime & Gateway | Evidence |
