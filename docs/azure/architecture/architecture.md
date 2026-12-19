@@ -249,7 +249,7 @@ Because Microsoft Entra ID app registrations and users exist at the tenant level
 - **M2 (Complete — live 13/13):** Entra ID bootstrap + APIM BasicV2 AI Gateway MCP server (OpenAPI schemas, JWT validation, deterministic MCP policy, header/arg sanitization) + `smoke_m2.py`.
 - **M3 (Complete — live 8/8):** Microsoft Foundry Hosted Agent (`neptune-member-services:5`, `@sha256`-pinned ACR image, Key Vault-backed OBO, `ToolGuard`) + Streamlit UI + `smoke_m3.py`.
 - **M4 (Complete — live 24/24):** Immutable WORM audit pipeline (`insights-logs-gatewaylogs`) + live `scripts/prove_ssc07.py` (9/9 backend `ssc-07` lines joined on platform-assigned `InvocationId`, 0 mismatches, 0 bypasses, 0 orphans) + [`evidence/azure/ssc-07/2026-12-17T165823Z/`](../../../evidence/azure/ssc-07/2026-12-17T165823Z/).
-- **M5 (Next):** Scoped Security Sonar Azure Foundry RMF assessment (`evidence/assessor/`) and v2 hardening (`SSC-02` private networking / Standard v2 APIM, `SSC-10` Azure AI Content Safety Prompt Shields, `SSC-11` CMK memory, Cosmos `DataPlaneRequests` WORM logging).
+- **M5 (Next):** Scoped Security Sonar Microsoft Foundry RMF assessment (`evidence/assessor/`) and v2 hardening (`SSC-02` private networking / Standard v2 APIM, `SSC-10` Azure AI Content Safety Prompt Shields, `SSC-11` CMK memory, Cosmos `DataPlaneRequests` WORM logging).
 
 ---
 

@@ -38,7 +38,7 @@ and tears the deployment down.
 | [Part 1](https://securitysonar.com/research/approving-ai-agents-faster-than-you-can-review-them/): the assessment and the fifteen controls | Platform-neutral | — |
 | [Part 1.5](https://securitysonar.com/briefs/prove-the-members-identity-reaches-the-data/): brief for security leaders on identity reaching the data | Platform-neutral | — |
 | Part 2 (coming) | AWS Bedrock AgentCore | [`platforms/aws/`](platforms/aws/) |
-| Part 3 (coming) | Azure AI Foundry | [`platforms/azure/`](platforms/azure/) |
+| Part 3 (coming) | Microsoft Foundry | [`platforms/azure/`](platforms/azure/) |
 | Part 4 (planned) | Google Vertex AI | [`platforms/gcp/`](platforms/gcp/) |
 | Part 5 (planned) | CrewAI on OCI | [`platforms/oci/`](platforms/oci/) |
 
