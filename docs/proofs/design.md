@@ -50,11 +50,11 @@ A proof that fails is a result, not a defect in the proof. Part 2 and Part 3 rep
 
 ## 3. Where the work lives
 
-**The proofs live in `securitysonar/payer-member-services`, not in `agentcore-rmf-assessor`.**
+**The proofs live in `securitysonar/payer-member-services`, not in the assessor repo (`agent-platform-rmf-assessor`).**
 
 - A proof needs a deployed reference workload, synthetic members, test identities in the platform's IdP, and write access to create and remove them. The payer repo holds all of that, for every platform.
-- `agentcore-rmf-assessor` is read-only by design (it reads configuration with a read-only role and never changes the account) and AWS-only. Attack code and test-user creation don't belong in it.
-- The Azure assessor is `platforms/azure/scripts/assess_rmf.py` in the payer repo, so the assessor is already split across two repos. See open question Q1.
+- `agent-platform-rmf-assessor` (named `agentcore-rmf-assessor` until 2026-12-19) is read-only by design: it reads configuration with a read-only role and never changes the account. Attack code and test-user creation don't belong in it.
+- Decided 2026-12-19 (Q1): one multi-platform assessor repo. The AWS and Azure assessors both live in `agent-platform-rmf-assessor` (`rmf-assess aws`, `rmf-assess azure`); the Azure assessor moved out of this repo.
 
 The proofs share the payer repo's plugin layout (`core/neptune_core/proof/`, `platforms/<name>/adapter.py`, `platform.json`) so one command runs a proof on any live platform, and `scripts/compare_evidence.py` builds the cross-platform scoreboard.
 
@@ -270,7 +270,7 @@ Evidence: `cases.jsonl` (per case and run: outcome, filter signal, tool calls se
 
 ## 11. Open questions
 
-- **Q1 Assessor home.** The AWS assessor is `agentcore-rmf-assessor`; the Azure assessor is in the payer repo. Move the Azure assessor out to its own repo (or a multi-platform assessor repo), or bring the AWS assessor in? Proofs stay in the payer repo either way.
+- **Q1 Assessor home. Decided 2026-12-19:** one multi-platform assessor repo holds the AWS and Azure assessors (and later GCP and OCI), read-only like today. The Azure assessor moves out of the payer repo. Proofs stay in the payer repo.
 - **Q2 P3 probe:** separate probe image (recommended) or probe mode in the agent?
 - **Q3 P3 egress target:** public hosts with no payload, or a logging endpoint we own?
 - **Q4 P4 set:** publish or keep private?

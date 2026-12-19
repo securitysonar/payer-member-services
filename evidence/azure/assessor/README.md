@@ -1,9 +1,21 @@
 # Azure RMF assessment evidence
 
-Produced by [`platforms/azure/scripts/assess_rmf.py`](../../../platforms/azure/scripts/assess_rmf.py)
-against a live deployment of `platforms/azure/` in `eastus2`, run under the
-deploying user's credentials. The script only reads; the least-privilege role
-it is written for is in [`platforms/azure/iam/`](../../../platforms/azure/iam/).
+Produced by the Azure provider of
+[agent-platform-rmf-assessor](https://github.com/securitysonar/agent-platform-rmf-assessor)
+(`rmf-assess azure`) against a live deployment of `platforms/azure/` in
+`eastus2`, run under the deploying user's credentials. Until 2026-12-19 the
+same code lived in this repo as `platforms/azure/scripts/assess_rmf.py`. It only
+reads; the least-privilege role it is written for is
+[`iam/azure/`](https://github.com/securitysonar/agent-platform-rmf-assessor/tree/main/iam/azure)
+in that repo.
+
+To rerun from a checkout of the assessor:
+
+```bash
+uv run rmf-assess azure --resource-group rg-az-payer-member-services \
+  --outputs ../payer-member-services/platforms/azure/deploy-outputs.json \
+  --out ../payer-member-services/evidence/azure/assessor/az-payer-member-services-rmf-$(date +%F).json
+```
 Subscription and tenant IDs are replaced with placeholders before the file is
 written.
 
