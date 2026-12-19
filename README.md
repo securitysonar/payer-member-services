@@ -79,6 +79,18 @@ The full catalog, with the evidence asked for under each control and the risk
 score used to decide which agents to harden first, is in
 [Part 1](https://securitysonar.com/research/approving-ai-agents-faster-than-you-can-review-them/).
 
+The two kinds of evidence come from two repositories:
+
+- **Configuration scan:** the read-only assessor in
+  [`securitysonar/agent-platform-rmf-assessor`](https://github.com/securitysonar/agent-platform-rmf-assessor)
+  (`rmf-assess aws`, `rmf-assess azure`). Its results for this workload are in
+  `evidence/<platform>/assessor/`.
+- **Proofs:** live tests against a deployment, kept in this repository because
+  they create test users and send attacks. P1 (identity and audit, the SSC-07
+  proof) is built on AWS and Azure; P2 (kill switch rehearsal), P3 (network
+  containment) and P4 (prompt-attack measurement) are planned. Design:
+  [`docs/proofs/design.md`](docs/proofs/design.md).
+
 ## Supported Platforms
 
 | Platform | Status | IaC | Agent Runtime & Gateway | Evidence |
@@ -104,7 +116,9 @@ payer-member-services/
 │   ├── prove_ssc07.py          # Unified SSC-07 dispatcher (`--list`, `--platform <name>`)
 │   └── compare_evidence.py     # Side-by-side platform SSC-07 comparison table
 ├── evidence/{aws,azure,...}/   # Per-platform proof runs & RMF assessments
-├── docs/{aws,azure}/           # Platform architecture documents & diagrams
+├── docs/
+│   ├── {aws,azure}/            # Per-platform architecture/ (documents & diagrams) and design/ (backend design)
+│   └── proofs/design.md        # Design for proofs P1–P4
 └── tests/
     ├── core/                   # Cloud-agnostic tests (zero cloud SDKs required)
     └── platforms/{aws,azure}/  # Per-platform unit & IaC contract tests
