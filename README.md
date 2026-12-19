@@ -24,6 +24,19 @@ constant (the synthetic members, the tools, the attacks, the proof script) so
 that differences in the results come from the platform's own controls, not
 from the workload.
 
+## Architecture
+
+[![The payer member services agent, cloud-agnostic, with the Security Sonar Controls (SSC-01 to SSC-15) overlaid on each component](docs/architecture/overview.png)](docs/architecture/overview.svg)
+
+The same shape on every platform: the member signs in, the agent calls a tool
+gateway with the member's token (never its own identity), the tool backends
+verify that token again and read only that member's records, and the gateway's
+log goes to an audit record neither the agent nor the backends can write. Each
+tag marks where a control sits, not whether a deployment passes it; results
+are in [`evidence/`](evidence/). Platform diagrams:
+[AWS](docs/aws/architecture/architecture.svg),
+[Azure](docs/azure/architecture/architecture.md).
+
 ## The Agent Platform RMF series
 
 This repository is the reference workload for the Agent Platform RMF series on
@@ -117,6 +130,7 @@ payer-member-services/
 │   └── compare_evidence.py     # Side-by-side platform SSC-07 comparison table
 ├── evidence/{aws,azure,...}/   # Per-platform proof runs & RMF assessments
 ├── docs/
+│   ├── architecture/           # Cloud-agnostic overview diagram with the SSC overlay
 │   ├── {aws,azure}/            # Per-platform architecture/ (documents & diagrams) and design/ (backend design)
 │   └── proofs/design.md        # Design for proofs P1–P4
 └── tests/
