@@ -12,7 +12,7 @@ This document designs the four proofs. P1 exists in part; P2, P3 and P4 are not 
 
 ## 1. Why proofs
 
-On the AWS payer agent, the configuration scan passed 9 of 15 controls and review held 5. The scan was wrong in both directions. It passed a kill switch nobody had rehearsed (SSC-15), an execution role that could read the whole CDK bootstrap bucket (SSC-08), and an image-digest check with no image to check (SSC-13). It only warned on the identity path (SSC-07) that held 31 of 31 live checks. A setting shows intent. A proof shows effect, and it can be run again after every change.
+On the AWS payer agent, the configuration scan passed 8 of 15 controls and review held 5. The scan was wrong in both directions. It passed a kill switch nobody had rehearsed (SSC-15), an execution role that could read the whole CDK bootstrap bucket (SSC-08), and an image-digest check with no image to check (SSC-13). It only warned on the identity path (SSC-07) that held 31 of 31 live checks. A setting shows intent. A proof shows effect, and it can be run again after every change.
 
 ## 2. Coverage
 
